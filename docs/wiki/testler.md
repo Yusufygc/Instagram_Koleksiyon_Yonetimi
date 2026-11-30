@@ -25,7 +25,8 @@ Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instag
 | `test_isolation.py`, `test_selftest.py` | Yalıtık çalışma ve paket öz sınaması |
 | `test_errors.py` | Kullanıcıya gösterilen hata mesajları |
 | `test_qml_bridge.py` | Sonuç teslimi, iptal, tek seferde tek yazma işlemi, özet mesajları |
-| `test_qml_pages.py` | Gerçek QML sayfaları: otomatik giriş, sayfalı yükleme, arama, sıralama, seçim, ekleme, sabitleme, gizleme, indirme, dar pencereye sığma |
+| `test_account_store.py`, `test_credentials_store.py` | Hesap listesi; hesap başına şifre (sahte kasa) |
+| `test_qml_pages.py` | Gerçek QML sayfaları: açılış, hesap ekleme/geçiş/kaldırma, sayfalı yükleme, arama, sıralama, seçim, ekleme, sabitleme, gizleme, indirme, dar pencereye sığma |
 | `test_window_placement.py` | Pencerenin ekrana yerleştirilmesi |
 
 `qt_app.py` testlerin paylaştığı uygulama nesnesidir ve varsayılan olarak `offscreen` platformunu kullanır.
@@ -36,7 +37,7 @@ Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instag
 * `main.qml` yükleyen testler `updateBridge` bağlam özelliğini sahte servisle vermelidir; testler GitHub'a istek göndermez.
 * CI `pytest` kullanır (`pytest.ini`); `unittest` komutu da çalışır. Lint: `ruff check .`
 * Sahte veriler gerçek türleri taklit etmelidir. Kimliği kısa metin veren sahte veri, uzun sayısal kimliklerin QML'de bozulmasını gizlemişti. Kimlik davranışı `BigIdClient` ile (gerçek `instagrapi` ayrıştırıcısı) sınanır.
-* `Backend` kurulurken sahte `credentials_store` ve `list_store` verilmelidir; aksi halde test gerçek kayıt defterine yazar.
+* `Backend` kurulurken sahte `credentials_store`, `list_store` ve geçici dosya kullanan `account_store` verilmelidir; aksi halde test gerçek kayıt defterine yazar.
 * `Backend` kurulurken sahte `folder_store` ve `download_service` de verilmelidir; aksi halde test ağa çıkar veya gerçek İndirilenler klasörüne yazar.
 * `openDownloadFolder` başarılı olursa gerçek Gezgin penceresi açar; testler yalnızca açılamayan bir yol kullanır.
 * `SessionStore` testleri geçici klasör kullanır.
@@ -45,7 +46,7 @@ Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instag
 ---
 
 ## 3. Uygulamayı Elle Denerken
-* "Beni hatırla" ile kayıt varsa ve `.env` yoksa uygulama açılışta gerçek hesaba kendiliğinden bağlanır. Giriş istemeyen bir açılış denemesinde kayıtlı bilginin okunması ve giriş çağrısı devre dışı bırakılmalıdır.
+* Kayıtlı hesap varsa ve `.env` yoksa uygulama açılışta gerçek hesaba kendiliğinden bağlanır (şifre kayıtlı olmasa da). Giriş istemeyen bir açılış denemesi `INSTAGRAMKOLEKSIYON_HOME` ile yalıtık yapılmalıdır.
 * `offscreen` platformunda ekran görüntüsü alınırken vurgulu (highlighted) Material düğmeler çizilmez. Görsel kontrol `QT_QPA_PLATFORM=windows` ile yapılmalıdır.
 
 ---
