@@ -18,15 +18,19 @@ jobs:
       PYTHONIOENCODING: utf-8
       TAG: ${{ github.ref_name }}  # betiğe doğrudan gömülmez: komut enjeksiyonu olmasın
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13.17"  # yerelle aynı: exe özeti Python sürümüne bağlıdır
           cache: pip
           cache-dependency-path: requirements-lock.txt
+
+      # Etiket başka bir daldaki commit'i yayınlatamasın
+      - name: Etiketin master üzerinde olduğunu denetle
+        run: git merge-base --is-ancestor $env:GITHUB_SHA origin/master
 
       - name: Etiket ile version.py uyumunu denetle
         run: python tools/release.py --check-tag "$env:TAG"
@@ -44,7 +48,7 @@ jobs:
       - name: Inno Setup
         run: |
           if (-not (Get-Command ISCC -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
-            choco install innosetup -y --no-progress
+            choco install innosetup --version=6.7.0 -y --no-progress
           }
 
       # Kararlı exe özeti onaylananla (packaging/launcher.sha256) aynı değilse bu adım yayını durdurur
