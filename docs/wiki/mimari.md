@@ -26,6 +26,7 @@ Sistem birbirinden kesin sınırlarla ayrılmış üç temel katmandan meydana g
 │               Servis Katmanı (Domain & Business)       │
 │   - InstagramService + InstagramClient (instagrapi)    │
 │   - OcrService (Tesseract OCR & FFmpeg motoru)         │
+│   - DownloadService + DownloadFolderStore (indirme)    │
 │   - CredentialsStore (İşletim sistemi Keyring)         │
 │   - SessionStore (session.json oturum yönetimi)        │
 │   - CollectionListStore (sabitleme ve gizleme)         │
@@ -38,7 +39,7 @@ Sistem birbirinden kesin sınırlarla ayrılmış üç temel katmandan meydana g
 ## 2. Temel Tasarım İlkeleri
 
 ### 2.1. UI ve İş Mantığının Yalıtımı (Decoupling)
-* `InstagramService` ve `OcrService` sınıfları hiçbir Qt kütüphanesine (`QObject`, `Signal`, `Slot` vb.) bağımlı değildir.
+* `InstagramService`, `OcrService` ve `DownloadService` sınıfları hiçbir Qt kütüphanesine (`QObject`, `Signal`, `Slot` vb.) bağımlı değildir.
 * Bu yalıtım sayesinde backend servisleri arayüz olmadan bağımsız birim testlerine tabi tutulabilir, CLI ortamında çalıştırılabilir veya farklı bir arayüz çerçevesine taşınabilir.
 
 ### 2.2. Arayüzün Asla Kilitlenmemesi (Non-blocking UI)
