@@ -2,15 +2,17 @@ import logging
 import os
 import threading
 
+from instagrapi import exceptions as ig
 from PySide6.QtCore import QObject, QThreadPool, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
+from .account_store import AccountStore
 from .collection_list_store import CollectionListStore
 from .credentials_store import CredentialsStore
 from .download_folder_store import DownloadFolderStore
 from .download_service import TIMEOUT, DownloadService
 from .errors import friendly_message
-from .instagram_service import InstagramService
+from .instagram_service import InstagramService, SessionExpired
 from .ocr_service import OcrService
 from .workers import Worker
 
@@ -22,6 +24,10 @@ _SHUTDOWN_WAIT_MS = (TIMEOUT[1] + 1) * 1000
 
 # Kapak istekleri arasındaki bekleme (saniye); hız sınırı riskini azaltır.
 _COVER_DELAY = 0.5
+
+# Bunlardan biri gelirse hesaba dönmek için şifre gerekir.
+_NEEDS_PASSWORD = (SessionExpired, ig.LoginRequired, ig.BadPassword)
+_EXPIRED = "Oturumun süresi dolmuş. Şifreni girerek yeniden bağlan."
 
 _TESSERACT_MISSING = (
     "Tesseract OCR bulunamadı. Kurulu olduğundan ve PATH'te olduğundan emin ol."
@@ -118,7 +124,10 @@ class Backend(QObject):
 
     loggedIn = Signal()
     loginFailed = Signal(str)
-    loggedOut = Signal()
+    loggedOut = Signal()  # geçerli hesap kaldırıldı
+    accountsChanged = Signal()
+    switchStarted = Signal(str)
+    switchFailed = Signal(str, str, bool)  # hesap, mesaj, şifre gerekli mi
     collectionsLoaded = Signal(list)
     collectionsFailed = Signal(str)
     coverLoaded = Signal(str, str)
@@ -144,7 +153,8 @@ class Backend(QObject):
                  ocr_service: OcrService = None,
                  list_store: CollectionListStore = None,
                  download_service: DownloadService = None,
-                 folder_store: DownloadFolderStore = None):
+                 folder_store: DownloadFolderStore = None,
+                 account_store: AccountStore = None):
         super().__init__()
         self._instagram = instagram_service or InstagramService()
         self._credentials = credentials_store or CredentialsStore()
@@ -154,13 +164,23 @@ class Backend(QObject):
         self._folders = folder_store or DownloadFolderStore()
         self._downloading = set()  # tek indirmesi süren gönderi kimlikleri
         self._download_stop = threading.Event()
+        self._accounts = account_store or AccountStore()
         self._username = ""  # başarılı girişten sonra
+        self._generation = 0  # hesap değiştikçe artar
         self._pool = QThreadPool.globalInstance()
         self._login_in_progress = False
         self._removal_cancel = None  # çıkarma sürerken threading.Event
         self._cover_stop = threading.Event()
         self._media_stop = threading.Event()
         self._delivered.connect(self._on_delivered)
+        self._adopt_previous_account()
+
+    def _adopt_previous_account(self):
+        """Tek hesaplı sürümün hatırlanan girişi ve oturumu listeye eklenir."""
+        for name in (self._credentials.take_legacy_username(),
+                     self._instagram.migrated_account()):
+            if name:
+                self._accounts.add(name)
 
     def _run(self, fn, on_finished, on_error):
         self._pool.start(Worker(fn, on_finished, on_error, self._delivered))
@@ -179,23 +199,49 @@ class Backend(QObject):
         # İndirme görevleri yarım dosyalarını silebilsin.
         self._pool.waitForDone(_SHUTDOWN_WAIT_MS)
 
-    # --- Oturum ---
+    # --- Oturum ve hesaplar ---
+
+    def _account_busy(self):
+        return self._login_in_progress or self._removal_cancel is not None
+
+    def _stop_account_loads(self):
+        self._cover_stop.set()
+        self._media_stop.set()
+
+    def _enter(self, name):
+        self._username = name
+        self._generation += 1
+
+    @Slot(result=list)
+    def accounts(self):
+        return self._accounts.names()
+
+    @Slot(result=str)
+    def currentAccount(self):
+        return self._username
+
+    @Slot(result=str)
+    def lastAccount(self):
+        return self._accounts.last()
 
     @Slot(str, str, bool)
     def login(self, username, password, remember=False):
-        if self._login_in_progress:
-            return  # Zaten devam eden bir giriş isteği var, yenisini başlatma
+        if self._account_busy():
+            return  # Süren giriş veya yazma işlemi var
+        username = username.strip()
         if not username or not password:
             self.loginFailed.emit("Kullanıcı adı ve şifre boş olamaz.")
             return
 
         def on_finished(_):
             self._login_in_progress = False
-            self._username = username
+            name = self._accounts.add(username)
+            self._enter(name)
             if remember:
-                self._credentials.save(username, password)
+                self._credentials.save(name, password)
             else:
-                self._credentials.forget(username)
+                self._credentials.forget(name)
+            self.accountsChanged.emit()
             self.loggedIn.emit()
 
         def on_error(exc):
@@ -203,32 +249,65 @@ class Backend(QObject):
             self.loginFailed.emit(friendly_message(exc))
 
         self._login_in_progress = True
+        self._stop_account_loads()
         self._run(lambda: self._instagram.login(username, password), on_finished, on_error)
+
+    @Slot(str)
+    def switchAccount(self, username):
+        """Kayıtlı hesaba şifre sormadan geçer. Kayıtlı şifre yalnızca süresi
+        dolan oturumu yenilemek için kullanılır."""
+        name = self._accounts.find(username)
+        if self._account_busy() or name is None or name == self._username:
+            return
+        self._login_in_progress = True
+        self._stop_account_loads()
+        self.switchStarted.emit(name)
+
+        def do():
+            password = self._credentials.load(name)
+            if password:
+                self._instagram.login(name, password)
+            else:
+                self._instagram.resume(name)
+
+        def on_finished(_):
+            self._login_in_progress = False
+            self._enter(self._accounts.add(name))
+            self.loggedIn.emit()
+
+        def on_error(exc):
+            self._login_in_progress = False
+            expired = isinstance(exc, _NEEDS_PASSWORD)
+            message = (_EXPIRED if isinstance(exc, (SessionExpired, ig.LoginRequired))
+                       else friendly_message(exc))
+            self.switchFailed.emit(name, message, expired)
+
+        self._run(do, on_finished, on_error)
 
     @Slot()
     def logout(self):
-        if self._removal_cancel is not None:
+        """Geçerli hesabı uygulamadan kaldırır; diğer hesaplar kalır."""
+        if self._account_busy() or not self._username:
             return
-        self._cover_stop.set()
-        self._media_stop.set()
+        name = self._username
+        self._login_in_progress = True  # bitene kadar geçiş ve giriş başlamasın
+        self._stop_account_loads()
         self._download_stop.set()
         self._download_stop = threading.Event()
-        self._credentials.forget()
+        self._credentials.forget(name)
 
         def done(_):
+            self._login_in_progress = False
+            self._accounts.remove(name)
+            self._enter("")
+            self.accountsChanged.emit()
             self.loggedOut.emit()
 
         def failed(exc):
-            logger.warning("Çıkış sırasında hata: %s", exc)
-            self.loggedOut.emit()
+            logger.warning("Hesap kaldırılırken hata: %s", exc)
+            done(None)
 
         self._run(self._instagram.logout, done, failed)
-
-    @Slot(result=list)
-    def loadSavedCredentials(self):
-        """Kayıtlı kullanıcı adı/şifreyi döndürür: [kullanıcı_adı, şifre, hatırla]"""
-        username, password, remember = self._credentials.load()
-        return [username, password, remember]
 
     # --- Sabitleme ve gizleme ---
 
@@ -266,8 +345,18 @@ class Backend(QObject):
     @Slot()
     def loadCollections(self):
         self._cover_stop.set()
-        self._run(self._instagram.collections, self.collectionsLoaded.emit,
-                  lambda exc: self.collectionsFailed.emit(friendly_message(exc)))
+        generation = self._generation
+
+        # Eski hesabın geç gelen listesi yeni hesapta gösterilmez.
+        def on_finished(collections):
+            if generation == self._generation:
+                self.collectionsLoaded.emit(collections)
+
+        def on_error(exc):
+            if generation == self._generation:
+                self.collectionsFailed.emit(friendly_message(exc))
+
+        self._run(self._instagram.collections, on_finished, on_error)
 
     @Slot(list)
     def loadCovers(self, collection_pks):
@@ -359,8 +448,8 @@ class Backend(QObject):
                         operation, lambda result: removal_summary(kind, result))
 
     def _start_job(self, kind, collection_pk, title, note, operation, summarize):
-        if self._removal_cancel is not None:
-            return  # Aynı anda tek yazma işlemi
+        if self._account_busy():
+            return  # Aynı anda tek yazma işlemi; hesap değişirken başlamaz
         cancel = self._removal_cancel = threading.Event()
         # Kapak istekleri araya girip hız sınırı riskini artırmasın.
         self._cover_stop.set()
