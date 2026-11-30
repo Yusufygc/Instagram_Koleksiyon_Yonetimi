@@ -11,6 +11,7 @@ from instagrapi import exceptions as ig
 from test_account_store import temp_settings
 
 from backend.account_store import AccountStore
+from backend.errors import AppError
 from backend.instagram_service import SessionExpired
 from backend.qml_bridge import Backend, download_summary
 
@@ -66,7 +67,7 @@ class FakeInstagram:
             self.slow_cancelled = bool(should_cancel())
             return None if self.slow_cancelled else []
         if collection_pk == "bad":
-            raise RuntimeError("liste alınamadı")
+            raise AppError("liste alınamadı")
         return [{"id": "1"}]
 
     def remove_medias(self, pks, collection_pk, on_progress, should_cancel):
@@ -86,7 +87,7 @@ class FakeInstagram:
                 "failed": len(pks) - len(added), "cancelled": False, "error": None}
 
     def delete_collection(self, collection_pk, on_progress, should_cancel):
-        raise ValueError("Bu koleksiyon silinemez.")
+        raise AppError("Bu koleksiyon silinemez.")
 
 
 class FakeCredentials:
@@ -125,7 +126,7 @@ class FakeDownloads:
     def download(self, media, folder, should_cancel=lambda: False):
         self.calls.append(media["id"])
         if media["id"] == "hata":
-            raise RuntimeError("olmadı")
+            raise AppError("olmadı")
         if media["id"] == "takili":
             # Takılı okuma: iptal ancak okuma zaman aşımına uğrayınca görülür.
             time.sleep(3)
@@ -248,7 +249,7 @@ class BridgeTests(unittest.TestCase):
     def test_partial_bulk_download_summary_explains_what_happened(self):
         summary = download_summary({"total": 4, "saved": 1, "existing": 1,
                                     "failed": 1, "cancelled": True,
-                                    "error": RuntimeError("olmadı")})
+                                    "error": AppError("olmadı")})
         self.assertFalse(summary["success"])
         for part in ("iptal", "1 gönderi indirildi.", "1 gönderi zaten vardı.",
                      "1 gönderide hata", "olmadı"):

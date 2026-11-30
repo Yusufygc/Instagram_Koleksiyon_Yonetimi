@@ -2,6 +2,7 @@ import logging
 import os
 import threading
 
+import requests
 from instagrapi import exceptions as ig
 from PySide6.QtCore import QObject, QThreadPool, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
@@ -29,6 +30,10 @@ _COVER_DELAY = 0.5
 _NEEDS_PASSWORD = (SessionExpired, ig.LoginRequired, ig.BadPassword)
 _EXPIRED = "Oturumun süresi dolmuş. Şifreni girerek yeniden bağlan."
 
+# Yazma isteği bu hatalarla biterse sunucuda uygulanıp uygulanmadığı bilinemez.
+_UNCERTAIN = (requests.ConnectionError, requests.Timeout, ig.ClientConnectionError)
+_MAYBE_APPLIED = "Son istek Instagram'da uygulanmış olabilir. Listeyi yenile (F5)."
+
 _TESSERACT_MISSING = (
     "Tesseract OCR bulunamadı. Kurulu olduğundan ve PATH'te olduğundan emin ol."
 )
@@ -47,6 +52,14 @@ def _problem_parts(result, counts):
     if result["failed"]:
         parts.append(f"{result['failed']} gönderide hata oluştu.")
     return parts
+
+
+def _error_parts(error):
+    """Yazma işlemini yarıda bırakan hatanın açıklaması."""
+    if error is None:
+        return []
+    extra = [_MAYBE_APPLIED] if isinstance(error, _UNCERTAIN) else []
+    return [friendly_message(error), *extra]
 
 
 def download_summary(result):
@@ -81,8 +94,7 @@ def add_summary(result):
         parts = _problem_parts(result, counts)
         if added:
             parts.append("Eklenenler koleksiyonda kalır.")
-        if result["error"] is not None:
-            parts.append(friendly_message(result["error"]))
+        parts += _error_parts(result["error"])
         message = " ".join(parts)
 
     return {"kind": "add", "removedIds": [], "addedCount": added,
@@ -104,8 +116,7 @@ def removal_summary(kind, result):
             parts.append("Koleksiyon silinmedi.")
         if removed:
             parts.append("Çıkarılan gönderiler geri gelmez.")
-        if result["error"] is not None:
-            parts.append(friendly_message(result["error"]))
+        parts += _error_parts(result["error"])
         message = " ".join(parts)
 
     return {
