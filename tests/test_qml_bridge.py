@@ -1,4 +1,5 @@
 import gc
+import os
 import threading
 import time
 import unittest
@@ -6,7 +7,7 @@ import weakref
 
 from qt_app import app as _app
 
-from backend.qml_bridge import Backend
+from backend.qml_bridge import Backend, download_summary
 
 
 class FakeInstagram:
@@ -69,6 +70,42 @@ class FakeOcr:
         return "metin"
 
 
+class FakeDownloads:
+    def __init__(self):
+        self.release = threading.Event()
+        self.calls = []
+        self.results = []
+
+    def download(self, media, folder, should_cancel=lambda: False):
+        self.calls.append(media["id"])
+        if media["id"] == "hata":
+            raise RuntimeError("olmadı")
+        if media["id"] == "takili":
+            # Takılı okuma: iptal ancak okuma zaman aşımına uğrayınca görülür.
+            time.sleep(3)
+        while not self.release.wait(0.01):
+            if should_cancel():
+                self.results.append("cancelled")
+                return "cancelled"
+        self.results.append("saved")
+        return "saved"
+
+    def download_many(self, medias, folder, on_progress, should_cancel):
+        return {"total": len(medias), "saved": len(medias), "existing": 0,
+                "failed": 0, "cancelled": False, "error": None}
+
+
+class FakeFolderStore:
+    def __init__(self):
+        self.path = "C:/indirme"
+
+    def load(self):
+        return self.path
+
+    def save(self, path):
+        self.path = path
+
+
 def pump(condition, timeout=5.0):
     end = time.time() + timeout
     while time.time() < end:
@@ -82,11 +119,15 @@ def pump(condition, timeout=5.0):
 class BridgeTests(unittest.TestCase):
     def setUp(self):
         self.instagram = FakeInstagram()
-        self.backend = Backend(self.instagram, FakeCredentials(), FakeOcr())
+        self.downloads = FakeDownloads()
+        self.backend = Backend(self.instagram, FakeCredentials(), FakeOcr(),
+                               download_service=self.downloads,
+                               folder_store=FakeFolderStore())
         self.addCleanup(self.backend.shutdown)
         self.events = []
         for name in ("mediasPage", "mediasLoaded", "mediasFailed", "removalStarted",
-                     "removalProgress", "removalFinished", "textRecognized"):
+                     "removalProgress", "removalFinished", "textRecognized",
+                     "downloadFinished"):
             getattr(self.backend, name).connect(self._recorder(name))
 
     def _recorder(self, name):
@@ -112,6 +153,65 @@ class BridgeTests(unittest.TestCase):
                          ["mediasPage", "mediasPage", "mediasLoaded"])
         self.assertEqual([args[1][0]["id"] for args in self.named("mediasPage")],
                          ["1", "2"])
+
+    def test_single_download_reports_once_per_post(self):
+        self.backend.downloadMedia({"id": "5"})
+        self.backend.downloadMedia({"id": "5"})
+        self.assertTrue(self.backend.isDownloading("5"))
+        self.downloads.release.set()
+        self.assertTrue(pump(lambda: self.named("downloadFinished")))
+        self.assertEqual(self.named("downloadFinished"), [("5", True, "İndirildi")])
+        self.assertEqual(self.downloads.calls, ["5"])
+        self.assertFalse(self.backend.isDownloading("5"))
+
+    def test_failed_single_download_can_be_retried(self):
+        with self.assertLogs("backend.workers", "WARNING"):
+            self.backend.downloadMedia({"id": "hata"})
+            self.assertTrue(pump(lambda: self.named("downloadFinished")))
+        self.assertEqual(self.named("downloadFinished")[0], ("hata", False, "olmadı"))
+        self.assertFalse(self.backend.isDownloading("hata"))
+
+    def test_single_download_does_not_block_other_jobs(self):
+        self.backend.downloadMedia({"id": "5"})
+        self.backend.unsaveMedias(["1"], "7")
+        self.assertTrue(pump(lambda: self.named("removalFinished")))
+        self.assertEqual(self.named("downloadFinished"), [])
+
+    def test_shutdown_cancels_single_download(self):
+        self.backend.downloadMedia({"id": "5"})
+        self.assertTrue(pump(lambda: self.downloads.calls))
+        self.backend.shutdown()
+        # shutdown, yarım dosya silinene kadar bekler
+        self.assertEqual(self.downloads.results, ["cancelled"])
+
+    def test_shutdown_waits_out_a_stalled_read(self):
+        self.backend.downloadMedia({"id": "takili"})
+        self.assertTrue(pump(lambda: self.downloads.calls))
+        self.backend.shutdown()
+        self.assertEqual(self.downloads.results, ["cancelled"])
+
+    def test_bulk_download_summary_removes_nothing(self):
+        self.backend.downloadMedias([{"id": "1"}, {"id": "2"}], "7")
+        self.assertTrue(pump(lambda: self.named("removalFinished")))
+        collection, summary = self.named("removalFinished")[0]
+        self.assertEqual((collection, summary["kind"], summary["removedIds"],
+                          summary["deleted"], summary["success"], summary["message"]),
+                         ("7", "download", [], False, True, "2 gönderi indirildi."))
+
+    def test_partial_bulk_download_summary_explains_what_happened(self):
+        summary = download_summary({"total": 4, "saved": 1, "existing": 1,
+                                    "failed": 1, "cancelled": True,
+                                    "error": RuntimeError("olmadı")})
+        self.assertFalse(summary["success"])
+        for part in ("iptal", "1 gönderi indirildi.", "1 gönderi zaten vardı.",
+                     "1 gönderide hata", "olmadı"):
+            self.assertIn(part, summary["message"])
+
+    def test_folder_changes_only_for_a_real_choice(self):
+        before = self.backend.downloadFolder()
+        self.assertEqual(self.backend.setDownloadFolder(""), before)
+        chosen = self.backend.setDownloadFolder("file:///C:/Videolar")
+        self.assertEqual(os.path.normpath(chosen), os.path.normpath("C:/Videolar"))
 
     def test_every_result_is_delivered(self):
         results = []
