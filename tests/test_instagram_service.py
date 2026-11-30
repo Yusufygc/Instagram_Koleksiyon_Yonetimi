@@ -297,6 +297,16 @@ class SessionUseTests(unittest.TestCase):
         store.apply_to.assert_called_once_with(client, "ayse")
         store.save_from.assert_called_once_with(client, "ayse")
 
+    def test_logout_does_not_share_the_client_with_a_running_request(self):
+        service = InstagramService(session_store=mock.Mock())
+        client = service._client = mock.Mock()
+        service._account = "ayse"
+        held = []
+        client.logout.side_effect = lambda: held.append(service._lock.locked())
+        service.logout()
+        self.assertEqual(held, [True])
+        self.assertIsNone(service._client)
+
     def test_logout_clears_session_even_if_server_call_fails(self):
         store = mock.Mock()
         service = InstagramService(session_store=store)

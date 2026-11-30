@@ -123,7 +123,9 @@ class InstagramService:
             self._collection_types.clear()
         try:
             if client:
-                client.logout()
+                # Aynı istemciyle süren bir liste isteği olabilir.
+                with self._lock:
+                    client.logout()
         except Exception:
             logger.warning("Sunucu oturumu kapatılamadı", exc_info=True)
         finally:
