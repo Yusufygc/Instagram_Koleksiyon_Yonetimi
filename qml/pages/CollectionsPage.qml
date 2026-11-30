@@ -47,6 +47,12 @@ Page {
             onClicked: root.reload()
         }
         IconButton {
+            id: updateButton
+            iconName: "update"
+            label: "Güncellemeleri denetle"
+            onClicked: updateBridge.checkNow()
+        }
+        IconButton {
             iconName: "logout"
             label: "Çıkış yap"
             enabled: !root.loggingOut
