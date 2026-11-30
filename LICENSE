@@ -1,0 +1,31 @@
+Instagram Koleksiyon Yöneticisi
+Telif hakkı (c) 2026 Yusufygc. Tüm hakları saklıdır.
+
+Bu yazılımın kaynak kodu incelenebilmesi için erişime açıktır. Telif hakkı
+sahibinin yazılı izni olmadan yazılımın veya ondan türetilmiş çalışmaların
+kopyalanması, değiştirilmesi, dağıtılması, yayımlanması, alt lisansla
+verilmesi veya satılması yasaktır. Resmi kurulum dosyasını kuran kişi,
+yazılımı kendi kişisel kullanımı için çalıştırabilir.
+
+Üçüncü taraf bileşenler
+Yazılımla birlikte gelen üçüncü taraf bileşenler kendi lisanslarına tabidir
+(bkz. THIRD_PARTY_NOTICES.txt ve licenses klasörü). Bu metin o lisansların
+tanıdığı hakları kısıtlamaz. Özellikle GNU LGPL kapsamındaki kütüphaneler
+değiştirilebilir; bu değişiklikleri kullanmak ve hatalarını ayıklamak için
+gereken ölçüde yazılımda tersine mühendislik yapılabilir.
+
+Garanti yok
+Yazılım "olduğu gibi" sunulur; açık veya örtülü hiçbir garanti verilmez.
+Telif hakkı sahibi, yazılımın kullanımından doğan zararlardan, Instagram
+hesabına uygulanabilecek kısıtlamalar ve veri kayıpları dahil, sorumlu
+tutulamaz. Yazılımın Instagram veya Meta ile bir bağlantısı yoktur.
+
+---
+
+Copyright (c) 2026 Yusufygc. All rights reserved. No permission is granted to
+copy, modify, distribute or sell this software without prior written consent.
+Third-party components remain under their own licenses, and nothing here limits
+the rights those licenses grant, including the right under the GNU LGPL to
+modify the covered libraries and to reverse engineer this software as needed to
+debug such modifications. The software is provided "as is", without warranty of
+any kind.
