@@ -33,6 +33,7 @@ Sistem birbirinden kesin sınırlarla ayrılmış üç temel katmandan meydana g
 │   - AccountStore (eklenen hesaplar)                    │
 │   - CollectionListStore (sabitleme ve gizleme)         │
 │   - errors (kullanıcıya gösterilen hata mesajları)     │
+│   - log_setup (adresleri gizleyen dosya günlüğü)       │
 └────────────────────────────────────────────────────────┘
 ```
 
