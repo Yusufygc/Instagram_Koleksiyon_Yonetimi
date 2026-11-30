@@ -8,8 +8,30 @@ Page {
     id: root
     property bool loginBusy: false
     property bool showPassword: false
+    // Koleksiyonların üstünde açılan "Hesap ekle" / yeniden bağlanma ekranı
+    property bool addMode: false
+    property string prefill: ""
+    property string notice: ""
+    property var savedAccounts: backend.accounts()
+    readonly property bool pageActive: StackView.status === StackView.Active
 
     background: Rectangle { color: Theme.pageBg }
+
+    function switchTo(name) {
+        if (loginBusy) return
+        errorBanner.text = ""
+        backend.switchAccount(name)
+    }
+
+    function cancel() {
+        if (addMode && !loginBusy) root.StackView.view.pop()
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.addMode && root.pageActive
+        onActivated: root.cancel()
+    }
 
     function submit() {
         if (loginBusy) return
@@ -34,7 +56,7 @@ Page {
             spacing: 0
 
             Label {
-                text: "Instagram Koleksiyonlarım"
+                text: root.addMode ? "Hesap Ekle" : "Instagram Koleksiyonlarım"
                 font.pixelSize: Theme.fontTitle
                 font.bold: true
                 color: Theme.textColor
@@ -46,7 +68,8 @@ Page {
             }
 
             Label {
-                text: "Kaydettiğin koleksiyonları yönet"
+                text: root.addMode ? "Diğer hesapların açık kalır"
+                                   : "Kaydettiğin koleksiyonları yönet"
                 color: Theme.textMuted
                 font.pixelSize: Theme.fontSmall
                 horizontalAlignment: Text.AlignHCenter
@@ -67,6 +90,39 @@ Page {
                     anchors.margins: 16
                     spacing: 6
 
+                    // En üstte: uzun formda alttaki hata ekran dışında kalıyordu
+                    ErrorBanner {
+                        id: errorBanner
+                        showRetry: false
+                    }
+
+                    Label {
+                        visible: accountList.visible
+                        text: "Kayıtlı hesaplar"
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.textColor
+                    }
+                    ColumnLayout {
+                        id: accountList
+                        visible: !root.addMode && root.savedAccounts.length > 0
+                        Layout.fillWidth: true
+                        Layout.bottomMargin: 10
+                        spacing: 0
+
+                        Repeater {
+                            model: root.savedAccounts
+                            delegate: Button {
+                                required property string modelData
+                                Layout.fillWidth: true
+                                text: "@" + modelData
+                                enabled: !root.loginBusy
+                                onClicked: root.switchTo(modelData)
+                                Keys.onReturnPressed: clicked()
+                                Accessible.name: modelData + " hesabını aç"
+                            }
+                        }
+                    }
+
                     Label {
                         text: "Kullanıcı adı"
                         font.pixelSize: Theme.fontSmall
@@ -74,7 +130,7 @@ Page {
                     }
                     TextField {
                         id: user
-                        text: envUsername
+                        text: root.addMode ? root.prefill : envUsername
                         Layout.fillWidth: true
                         Layout.preferredHeight: 44
                         Layout.bottomMargin: 6
@@ -95,7 +151,7 @@ Page {
 
                         TextField {
                             id: pass
-                            text: envPassword
+                            text: root.addMode ? "" : envPassword
                             echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
                             Layout.fillWidth: true
                             Layout.preferredHeight: 44
@@ -112,7 +168,10 @@ Page {
 
                     CheckBox {
                         id: rememberCheck
-                        text: "Beni hatırla"
+                        text: "Şifreyi hatırla"
+                        ToolTip.visible: hovered || visualFocus
+                        ToolTip.delay: 500
+                        ToolTip.text: "Oturum süresi dolarsa şifre yeniden sorulmaz"
                         Layout.fillWidth: true
                     }
 
@@ -126,15 +185,20 @@ Page {
                         Keys.onEnterPressed: root.submit()
                     }
 
+                    Button {
+                        visible: root.addMode
+                        text: "Vazgeç"
+                        flat: true
+                        enabled: !root.loginBusy
+                        Layout.fillWidth: true
+                        onClicked: root.cancel()
+                        Keys.onReturnPressed: clicked()
+                    }
+
                     ProgressBar {
                         visible: root.loginBusy
                         indeterminate: true
                         Layout.fillWidth: true
-                    }
-
-                    ErrorBanner {
-                        id: errorBanner
-                        showRetry: false
                     }
                 }
             }
@@ -142,26 +206,43 @@ Page {
     }
 
     Component.onCompleted: {
-        // .env test bilgisi yoksa güvenli depodaki kayıtlı girişi dene
-        if (envUsername.length === 0) {
-            var creds = backend.loadSavedCredentials()
-            user.text = creds[0]
-            pass.text = creds[1]
-            rememberCheck.checked = creds[2]
-            // Açılışta tek deneme; hata olursa kullanıcı formdan devam eder.
-            if (creds[2] && creds[0].length > 0 && creds[1].length > 0)
-                Qt.callLater(root.submit)
+        errorBanner.text = notice
+        if (addMode) {
+            (prefill.length > 0 ? pass : user).forceActiveFocus(Qt.TabFocusReason)
+            return
         }
+        // Açılışta son hesap için tek deneme. .env bilgisi varsa yalnızca
+        // form dolar.
+        var last = backend.lastAccount()
+        if (envUsername.length === 0 && last.length > 0)
+            Qt.callLater(root.switchTo, last)
     }
 
     Connections {
         target: backend
+        function onAccountsChanged() { root.savedAccounts = backend.accounts() }
+        function onSwitchStarted(name) {
+            if (!root.pageActive) return
+            root.loginBusy = true
+            errorBanner.text = ""
+        }
+        function onSwitchFailed(name, message, needsPassword) {
+            if (!root.pageActive) return
+            root.loginBusy = false
+            errorBanner.text = "@" + name + ": " + message
+            if (needsPassword) {
+                user.text = name
+                pass.text = ""
+                pass.forceActiveFocus(Qt.TabFocusReason)
+            }
+        }
         function onLoggedIn() {
             root.loginBusy = false
             root.showPassword = false
-            root.StackView.view.push("CollectionsPage.qml")
         }
         function onLoginFailed(message) {
+            // Alttaki sayfa, üstteki ekranın hatasını göstermez
+            if (!root.loginBusy) return
             root.loginBusy = false
             errorBanner.text = message
         }
