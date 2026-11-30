@@ -14,6 +14,7 @@ Dialog {
     id: root
     title: "Gönderi Önizleme"
     modal: true
+    focus: true
 
     // Manuel x/y ile sağ üst köşeye konumlamak Popup'ın kendi padding/başlık
     // alanına göre kaymaya yol açıyordu; bunun yerine X butonu Dialog'un
@@ -34,10 +35,9 @@ Dialog {
                 Layout.fillWidth: true
             }
 
-            RoundButton {
-                text: "✕"
-                font.pixelSize: 14
-                flat: true
+            IconButton {
+                iconName: "close"
+                label: "Kapat (Esc)"
                 onClicked: root.close()
             }
         }
@@ -49,7 +49,7 @@ Dialog {
     // içeriğini fazla daraltıp küçültmemek (okunaksız hale getirmemek) için
     // medya tipine göre farklı oran kullanılır.
     readonly property real aspectRatio: mediaType === 2 ? (9 / 16) : (4 / 5)
-    readonly property real availablePanelHeight: Math.min(680, (parent ? parent.height : 720) - 100)
+    readonly property real availablePanelHeight: Math.min(680, (parent ? parent.height : 720) - 132)
     readonly property real sidePanelWidth: 300
     readonly property real mediaWidth: Math.min(
         availablePanelHeight * aspectRatio,
@@ -65,12 +65,25 @@ Dialog {
     property var resources: []
     property string permalink: ""
     property string caption: ""
+    property string username: ""
     property string mediaId: ""
     property string collectionId: ""
+    property bool canRemove: true  // liste yüklenirken çıkarma kapalı
     property string ocrResult: ""
     property bool ocrBusy: false
     property bool isAreaOcr: false
     property bool frameCapturing: false  // video karesi yakalanıp gösterilirken
+    // Yalnızca bu numarayla gelen OCR sonucu kabul edilir.
+    property int ocrRequest: 0
+    // Alçak pencerede yan panel diyaloga sığsın
+    readonly property bool compact: availablePanelHeight < 440
+
+    function _newRequest() {
+        ocrRequest = Math.floor(Math.random() * 1000000000) + 1
+        return ocrRequest
+    }
+
+    onOpened: viewer.forceActiveFocus()
 
     onClosed: {
         // Diyalog kapanınca kaynakları boşalt (arka planda ses/video akmasın)
@@ -81,6 +94,7 @@ Dialog {
         ocrBusy = false
         isAreaOcr = false
         frameCapturing = false
+        ocrRequest = 0
         viewer.selectionMode = false
     }
 
@@ -91,11 +105,13 @@ Dialog {
         resources = item.resources
         permalink = item.permalink
         caption = item.caption
+        username = item.username || ""
         mediaId = item.id
         ocrResult = ""
         ocrBusy = false
         isAreaOcr = false
         frameCapturing = false
+        ocrRequest = 0
         viewer.selectionMode = false
         open()
     }
@@ -111,7 +127,7 @@ Dialog {
             isAreaOcr = false
             ocrBusy = true
             ocrResult = ""
-            backend.recognizeTextInRegion(img, 0.0, 0.0, 1.0, 1.0)
+            backend.recognizeTextInRegion(_newRequest(), img, 0.0, 0.0, 1.0, 1.0)
             return
         }
         var vid = viewer.bestVideoUrl()
@@ -120,49 +136,43 @@ Dialog {
             isAreaOcr = false
             ocrBusy = true
             ocrResult = ""
-            backend.recognizeTextInVideoFrame(vid, viewer.currentVideoPositionMs / 1000.0)
+            backend.recognizeTextInVideoFrame(_newRequest(), vid, viewer.currentVideoPositionMs / 1000.0)
             return
         }
         ocrResult = "Taranacak bir görsel/video bulunamadı."
     }
 
-    UnsaveConfirmDialog {
+    ConfirmDialog {
         id: unsaveConfirmDialog
-        pendingMediaId: root.mediaId
-        collectionId: root.collectionId
-    }
-
-    Connections {
-        // UnsaveConfirmDialog kendi onAccepted'ında zaten backend.unsaveMedia
-        // çağırıyor; burada onu EZMEDEN (onAccepted: doğrudan ata mak
-        // üzerine yazardı) ayrıca önizlemeyi kapatmak için Connections
-        // kullanılır.
-        target: unsaveConfirmDialog
-        function onAccepted() { root.close() }
+        heading: "Gönderiyi Çıkar"
+        message: "Bu gönderi tüm kaydedilenlerinden ve koleksiyonlarından çıkarılacak. Bu işlem geri alınamaz."
+        confirmText: "Çıkar"
+        onAccepted: {
+            var mediaId = root.mediaId
+            root.close()
+            backend.unsaveMedias([mediaId], root.collectionId)
+        }
     }
 
     Connections {
         target: backend
-        function onTextRecognized(text) {
-            if (!root.ocrBusy) return  // bu diyalogla ilgisiz bir OCR sonucu olabilir
+        function onTextRecognized(requestId, text) {
+            if (requestId !== root.ocrRequest) return
             root.ocrBusy = false
             root.ocrResult = text
         }
-        function onVideoFrameCaptured(path) {
-            if (!root.frameCapturing) return  // bu diyalogla ilgisiz bir yakalama olabilir
+        function onVideoFrameCaptured(requestId, path) {
+            if (requestId !== root.ocrRequest) return
             root.frameCapturing = false
             viewer.capturedFrameUrl = path
             viewer.selectionMode = true
         }
-        function onError(msg) {
-            if (root.frameCapturing) {
-                root.frameCapturing = false
-                root.ocrResult = "Kare yakalanamadı: " + msg
-                return
-            }
-            if (!root.ocrBusy) return  // başka bir işlemden gelen hata olabilir
+        function onOcrFailed(requestId, message) {
+            if (requestId !== root.ocrRequest) return
+            var prefix = root.frameCapturing ? "Kare yakalanamadı: " : "Metin tanınamadı: "
+            root.frameCapturing = false
             root.ocrBusy = false
-            root.ocrResult = "Metin tanınamadı: " + msg
+            root.ocrResult = prefix + message
         }
     }
 
@@ -185,37 +195,37 @@ Dialog {
                 root.isAreaOcr = true
                 root.ocrBusy = true
                 root.ocrResult = ""
-                backend.recognizeTextInRegion(sourceUrl, nx, ny, nw, nh)
+                backend.recognizeTextInRegion(root._newRequest(), sourceUrl, nx, ny, nw, nh)
             }
 
             onInvalidRegionSelected: function() {
-                root.ocrResult = "Geçersiz seçim: Lütfen doğrudan görsel/video üzerindeki metin alanını fare ile sürükleyerek seçin."
+                root.ocrResult = "Geçersiz seçim: Doğrudan görsel veya video üzerindeki metin alanını fare ile sürükleyerek seç."
             }
         }
 
         ColumnLayout {
             Layout.preferredWidth: root.sidePanelWidth
             Layout.fillHeight: true
-            spacing: 12
+            spacing: root.compact ? 2 : 12
 
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
 
                 Label {
-                    text: "Açıklama"
+                    text: root.username.length > 0 ? "@" + root.username : "Açıklama"
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
                     font.bold: true
                     font.pixelSize: 14
                     color: Theme.textMuted
                     Layout.fillWidth: true
                 }
 
-                ToolButton {
-                    text: "⧉"
-                    font.pixelSize: 14
+                IconButton {
+                    iconName: "copy"
+                    label: "Açıklamayı kopyala"
                     enabled: root.caption.length > 0
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Açıklamayı kopyala"
                     onClicked: {
                         captionEdit.selectAll()
                         captionEdit.copy()
@@ -228,6 +238,7 @@ Dialog {
                 id: captionScroll
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.minimumHeight: 32
                 clip: true
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
@@ -238,7 +249,8 @@ Dialog {
                     width: captionScroll.availableWidth
                     text: root.caption.length > 0 ? root.caption : "(Açıklama yok)"
                     wrapMode: Text.Wrap
-                    color: root.caption.length > 0 ? "black" : Theme.textMuted
+                    textFormat: TextEdit.PlainText
+                    color: root.caption.length > 0 ? Theme.textColor : Theme.textMuted
                     readOnly: true
                     selectByMouse: true
                     persistentSelection: true
@@ -248,26 +260,26 @@ Dialog {
             // OCR: her zaman tıklanabilir (gönderide görünen içeriğin veri
             // katmanı bazen eksik/gecikmeli olabilir; buton bu yüzden asla
             // kilitlenmez). Metin bulunamazsa backend zaten "bulunamadı" der.
-            RowLayout {
+            ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: 0
 
                 Button {
+                    Layout.preferredHeight: root.compact ? 38 : implicitHeight
                     text: (root.ocrBusy && !root.isAreaOcr) ? "Taranıyor…" : "Otomatik Tara (OCR)"
-                    flat: true
                     Layout.fillWidth: true
                     enabled: !root.ocrBusy && !root.frameCapturing
                     onClicked: root.runAutoOcr()
                 }
 
                 Button {
+                    Layout.preferredHeight: root.compact ? 38 : implicitHeight
                     text: {
                         if (root.frameCapturing) return "Kare yakalanıyor…"
                         if (root.ocrBusy && root.isAreaOcr) return "Alan taranıyor…"
                         if (viewer.selectionMode) return "İptal"
                         return "Alan Seçerek Tara"
                     }
-                    flat: true
                     Layout.fillWidth: true
                     enabled: !root.ocrBusy && !root.frameCapturing
                     onClicked: {
@@ -291,7 +303,7 @@ Dialog {
                         viewer.pauseActiveVideo()
                         root.frameCapturing = true
                         root.ocrResult = ""
-                        backend.captureVideoFrame(vid, viewer.currentVideoPositionMs / 1000.0)
+                        backend.captureVideoFrame(root._newRequest(), vid, viewer.currentVideoPositionMs / 1000.0)
                     }
                 }
             }
@@ -310,7 +322,7 @@ Dialog {
                 Label {
                     text: root.isAreaOcr ? "Seçilen alan taranıyor…" : "Görsel taranıyor…"
                     color: Theme.primary
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                     Layout.fillWidth: true
                 }
             }
@@ -328,11 +340,9 @@ Dialog {
                     Layout.fillWidth: true
                 }
 
-                ToolButton {
-                    text: "⧉"
-                    font.pixelSize: 13
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Tanınan metni kopyala"
+                IconButton {
+                    iconName: "copy"
+                    label: "Tanınan metni kopyala"
                     onClicked: {
                         ocrResultEdit.selectAll()
                         ocrResultEdit.copy()
@@ -345,7 +355,10 @@ Dialog {
                 id: ocrScroll
                 visible: root.ocrResult.length > 0 && !root.ocrBusy
                 Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 32
                 Layout.preferredHeight: 110
+                Layout.maximumHeight: 110
                 clip: true
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
@@ -354,25 +367,32 @@ Dialog {
                     width: ocrScroll.availableWidth
                     text: root.ocrResult
                     wrapMode: Text.Wrap
+                    textFormat: TextEdit.PlainText
+                    color: Theme.textColor
                     readOnly: true
                     selectByMouse: true
                     persistentSelection: true
                 }
             }
 
-            Button {
-                text: "Instagram'da Aç (Tarayıcı)"
-                highlighted: true
+            RowLayout {
                 Layout.fillWidth: true
-                onClicked: Qt.openUrlExternally(root.permalink)
-            }
+                spacing: 8
 
-            Button {
-                text: "Çıkar"
-                flat: true
-                Material.foreground: Theme.dangerColor
-                Layout.fillWidth: true
-                onClicked: unsaveConfirmDialog.open()
+                Button {
+                    text: "Instagram'da Aç"
+                    highlighted: true
+                    Layout.fillWidth: true
+                    onClicked: Qt.openUrlExternally(root.permalink)
+                }
+
+                Button {
+                    text: "Çıkar"
+                    flat: true
+                    Material.foreground: Theme.dangerColor
+                    enabled: root.canRemove
+                    onClicked: unsaveConfirmDialog.open()
+                }
             }
         }
     }
