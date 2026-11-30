@@ -29,6 +29,12 @@ ApplicationWindow {
 
     Connections {
         target: backend
+        // Gezinme tek yerde: açık hesap değişince eski hesabın tüm sayfaları
+        // kapanır ve koleksiyonlar baştan yüklenir.
+        function onLoggedIn() {
+            stack.pop(null, StackView.Immediate)
+            stack.push("pages/CollectionsPage.qml")
+        }
         function onLoggedOut() { stack.pop(null) }
     }
 }
