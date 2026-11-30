@@ -1,9 +1,87 @@
+import logging
+import threading
+
 from PySide6.QtCore import QObject, QThreadPool, QUrl, Signal, Slot
 
+from .collection_list_store import CollectionListStore
 from .credentials_store import CredentialsStore
+from .errors import friendly_message
 from .instagram_service import InstagramService
 from .ocr_service import OcrService
 from .workers import Worker
+
+logger = logging.getLogger(__name__)
+
+# Kapak istekleri arasındaki bekleme (saniye); hız sınırı riskini azaltır.
+_COVER_DELAY = 0.5
+
+_TESSERACT_MISSING = (
+    "Tesseract OCR bulunamadı. Kurulu olduğundan ve PATH'te olduğundan emin ol."
+)
+_FFMPEG_MISSING = (
+    "ffmpeg bulunamadı. Videodan kare yakalamak için ffmpeg kurulu olmalı."
+)
+
+
+def _problem_parts(result, counts):
+    """Yarım kalan toplu işlem için ortak açıklama cümleleri."""
+    parts = ["İşlem iptal edildi." if result["cancelled"]
+             else "İşlem tamamlanamadı."]
+    # Liste indirilirken iptal edilirse gönderi sayısı henüz bilinmez.
+    if result["total"]:
+        parts.append(counts)
+    if result["failed"]:
+        parts.append(f"{result['failed']} gönderide hata oluştu.")
+    return parts
+
+
+def add_summary(result):
+    """Koleksiyona ekleme sonucunun özeti. removedIds hep boştur: sayfalar
+    hiçbir gönderiyi listeden silmemeli."""
+    added, total = len(result["added_ids"]), result["total"]
+    counts = f"{added}/{total} gönderi koleksiyona eklendi."
+    complete = added == total
+
+    if complete:
+        message = counts
+    else:
+        parts = _problem_parts(result, counts)
+        if added:
+            parts.append("Eklenenler koleksiyonda kalır.")
+        if result["error"] is not None:
+            parts.append(friendly_message(result["error"]))
+        message = " ".join(parts)
+
+    return {"kind": "add", "removedIds": [], "addedCount": added,
+            "deleted": False, "success": complete, "message": message}
+
+
+def removal_summary(kind, result):
+    """Çıkarma/silme sonucunu kullanıcıya gösterilecek özete çevirir."""
+    removed, total = len(result["removed_ids"]), result["total"]
+    counts = f"{removed}/{total} gönderi kaydedilenlerden çıkarıldı."
+    deleted = result.get("deleted", False)
+    complete = removed == total and (kind != "delete" or deleted)
+
+    if complete:
+        message = f"Koleksiyon silindi. {counts}" if kind == "delete" else counts
+    else:
+        parts = _problem_parts(result, counts)
+        if kind == "delete":
+            parts.append("Koleksiyon silinmedi.")
+        if removed:
+            parts.append("Çıkarılan gönderiler geri gelmez.")
+        if result["error"] is not None:
+            parts.append(friendly_message(result["error"]))
+        message = " ".join(parts)
+
+    return {
+        "kind": kind,
+        "removedIds": result["removed_ids"],
+        "deleted": deleted,
+        "success": complete,
+        "message": message,
+    }
 
 
 class Backend(QObject):
@@ -11,51 +89,100 @@ class Backend(QObject):
     CredentialsStore'a devreder, kendisi yalnızca Qt sinyal/slot ve arka
     plan iş parçacığı yönetiminden sorumludur (tek sorumluluk)."""
 
+    loggedIn = Signal()
+    loginFailed = Signal(str)
+    loggedOut = Signal()
     collectionsLoaded = Signal(list)
-    mediasLoaded = Signal(list)
-    loggedIn = Signal(bool)
-    error = Signal(str)
-    textRecognized = Signal(str)
-    videoFrameCaptured = Signal(str)
+    collectionsFailed = Signal(str)
+    coverLoaded = Signal(str, str)
+    # İlk argüman koleksiyon kimliği: geç gelen sonuç başka sayfaya yazılmasın.
+    mediasPage = Signal(str, list)  # liste tamamlanmadan gelen sayfa
+    mediasLoaded = Signal(str, list)
+    mediasFailed = Signal(str, str)
+    # removal* sinyalleri tüm toplu yazma işlemlerini (ekleme dahil) taşır.
+    removalStarted = Signal(str, str)  # başlık, ilerleme notu
+    removalProgress = Signal(int, int)
+    removalFinished = Signal(str, "QVariantMap")
+    # İlk argüman istek numarası: eski OCR sonucu yeni önizlemeye düşmesin.
+    textRecognized = Signal(int, str)
+    videoFrameCaptured = Signal(int, str)
+    ocrFailed = Signal(int, str)
+    # İç kullanım: arka plan sonucunu arayüz iş parçacığına taşır.
+    _delivered = Signal(object, object)
 
     def __init__(self, instagram_service: InstagramService = None,
                  credentials_store: CredentialsStore = None,
-                 ocr_service: OcrService = None):
+                 ocr_service: OcrService = None,
+                 list_store: CollectionListStore = None):
         super().__init__()
         self._instagram = instagram_service or InstagramService()
         self._credentials = credentials_store or CredentialsStore()
         self._ocr = ocr_service or OcrService()
+        self._lists = list_store or CollectionListStore()
+        self._username = ""  # başarılı girişten sonra
         self._pool = QThreadPool.globalInstance()
         self._login_in_progress = False
+        self._removal_cancel = None  # çıkarma sürerken threading.Event
+        self._cover_stop = threading.Event()
+        self._media_stop = threading.Event()
+        self._delivered.connect(self._on_delivered)
 
-    def _run(self, fn, on_finished, on_error=None):
-        worker = Worker(fn)
-        worker.signals.finished.connect(on_finished)
-        worker.signals.error.connect(on_error or self.error.emit)
-        self._pool.start(worker)
+    def _run(self, fn, on_finished, on_error):
+        self._pool.start(Worker(fn, on_finished, on_error, self._delivered))
+
+    @Slot(object, object)
+    def _on_delivered(self, callback, value):
+        callback(value)
+
+    @Slot()
+    def shutdown(self):
+        """Uygulama kapanırken uzun süren görevleri durdurur."""
+        self._cover_stop.set()
+        self._media_stop.set()
+        self.cancelRemoval()
+
+    # --- Oturum ---
 
     @Slot(str, str, bool)
     def login(self, username, password, remember=False):
         if self._login_in_progress:
             return  # Zaten devam eden bir giriş isteği var, yenisini başlatma
         if not username or not password:
-            self.error.emit("Kullanıcı adı ve şifre boş olamaz.")
+            self.loginFailed.emit("Kullanıcı adı ve şifre boş olamaz.")
             return
 
         def on_finished(_):
             self._login_in_progress = False
+            self._username = username
             if remember:
                 self._credentials.save(username, password)
             else:
                 self._credentials.forget(username)
-            self.loggedIn.emit(True)
+            self.loggedIn.emit()
 
-        def on_error(msg):
+        def on_error(exc):
             self._login_in_progress = False
-            self.error.emit(msg)
+            self.loginFailed.emit(friendly_message(exc))
 
         self._login_in_progress = True
         self._run(lambda: self._instagram.login(username, password), on_finished, on_error)
+
+    @Slot()
+    def logout(self):
+        if self._removal_cancel is not None:
+            return
+        self._cover_stop.set()
+        self._media_stop.set()
+        self._credentials.forget()
+
+        def done(_):
+            self.loggedOut.emit()
+
+        def failed(exc):
+            logger.warning("Çıkış sırasında hata: %s", exc)
+            self.loggedOut.emit()
+
+        self._run(self._instagram.logout, done, failed)
 
     @Slot(result=list)
     def loadSavedCredentials(self):
@@ -63,94 +190,216 @@ class Backend(QObject):
         username, password, remember = self._credentials.load()
         return [username, password, remember]
 
-    @Slot()
-    def forgetCredentials(self):
-        self._credentials.forget()
+    # --- Sabitleme ve gizleme ---
+
+    @Slot(result=list)
+    def loadPins(self):
+        return self._load_list("pins")
+
+    @Slot(str, bool, result=list)
+    def setPinned(self, collection_pk, pinned):
+        return self._set_member("pins", collection_pk, pinned)
+
+    @Slot(result=list)
+    def loadHidden(self):
+        return self._load_list("hidden")
+
+    @Slot(str, bool, result=list)
+    def setHidden(self, collection_pk, hidden):
+        return self._set_member("hidden", collection_pk, hidden)
+
+    def _load_list(self, name):
+        return self._lists.load(self._username, name) if self._username else []
+
+    def _set_member(self, name, collection_pk, member):
+        """Güncel listeyi döndürür; yeni eklenen sona gelir."""
+        if not self._username:
+            return []
+        ids = [pk for pk in self._load_list(name) if pk != collection_pk]
+        if member:
+            ids.append(collection_pk)
+        self._lists.save(self._username, name, ids)
+        return ids
+
+    # --- Listeleme ---
 
     @Slot()
     def loadCollections(self):
-        self._run(self._instagram.collections, self.collectionsLoaded.emit)
+        self._cover_stop.set()
+        self._run(self._instagram.collections, self.collectionsLoaded.emit,
+                  lambda exc: self.collectionsFailed.emit(friendly_message(exc)))
+
+    @Slot(list)
+    def loadCovers(self, collection_pks):
+        """Kapağı olmayan koleksiyonlar için görselleri sırayla getirir.
+        İlk hatada durur; kapak zorunlu bilgi olmadığı için uyarı gösterilmez."""
+        self._cover_stop.set()
+        stop = self._cover_stop = threading.Event()
+        pks = [str(pk) for pk in collection_pks]
+
+        def do():
+            for pk in pks:
+                if stop.is_set():
+                    return
+                url = self._instagram.cover_for(pk)
+                if url and not stop.is_set():
+                    self.coverLoaded.emit(pk, url)
+                stop.wait(_COVER_DELAY)
+
+        self._run(do, lambda _: None,
+                  lambda exc: logger.warning("Kapaklar yüklenemedi: %s", exc))
 
     @Slot(str)
     def loadMedias(self, collection_pk):
-        self._run(lambda: self._instagram.medias(collection_pk), self.mediasLoaded.emit)
+        self.cancelMediaLoad()
+        stop = self._media_stop = threading.Event()
 
-    @Slot(str, str)
-    def unsaveMedia(self, media_pk, collection_pk):
-        def do():
-            self._instagram.unsave_media(media_pk, collection_pk)
-            return True
-        # Çıkarma işlemi sonrasında liste otomatik olarak yenilenir
-        self._run(do, lambda _: self.loadMedias(collection_pk))
+        # İptal edilen yüklemenin eksik listesi veya hatası arayüze iletilmez.
+        def on_finished(medias):
+            if not stop.is_set():
+                self.mediasLoaded.emit(collection_pk, medias)
+
+        def on_error(exc):
+            if not stop.is_set():
+                self.mediasFailed.emit(collection_pk, friendly_message(exc))
+
+        # İptal arayüz iş parçacığında denetlenir: sırada bekleyen eski sayfa
+        # yeni yüklemenin listesine eklenmez.
+        def on_page(page):
+            if not stop.is_set():
+                self.mediasPage.emit(collection_pk, page)
+
+        self._run(lambda: self._instagram.medias(
+                      collection_pk, stop.is_set,
+                      lambda page: self._delivered.emit(on_page, page)),
+                  on_finished, on_error)
+
+    @Slot()
+    def cancelMediaLoad(self):
+        self._media_stop.set()
+
+    # --- Çıkarma, silme ve ekleme ---
+
+    @Slot(list, str)
+    def unsaveMedias(self, media_pks, collection_pk):
+        pks = [str(pk) for pk in media_pks]
+        self._start_removal(
+            "unsave", collection_pk, "Gönderiler çıkarılıyor",
+            lambda progress, cancel: self._instagram.remove_medias(
+                pks, collection_pk, progress, cancel),
+        )
+
+    @Slot(list, str, str)
+    def addMedias(self, media_pks, source_pk, target_pk):
+        """source_pk: işlemi başlatan sayfanın koleksiyonu."""
+        pks = [str(pk) for pk in media_pks]
+        self._start_job(
+            "add", source_pk, "Koleksiyona ekleniyor",
+            "Eklenenler koleksiyonda kalır.",
+            lambda progress, cancel: self._instagram.add_medias(
+                pks, target_pk, progress, cancel),
+            add_summary,
+        )
 
     @Slot(str)
     def deleteCollection(self, collection_pk):
-        def do():
-            self._instagram.delete_collection(collection_pk)
-            return True
-        # Silme işlemi sonrasında koleksiyon listesi otomatik olarak yenilenir
-        self._run(do, lambda _: self.loadCollections())
+        self._start_removal(
+            "delete", collection_pk, "Koleksiyon siliniyor",
+            lambda progress, cancel: self._instagram.delete_collection(
+                collection_pk, progress, cancel),
+        )
 
-    @Slot(str, float, float, float, float)
-    def recognizeTextInRegion(self, image_url, x, y, w, h):
+    @Slot()
+    def cancelRemoval(self):
+        if self._removal_cancel is not None:
+            self._removal_cancel.set()
+
+    def _start_removal(self, kind, collection_pk, title, operation):
+        self._start_job(kind, collection_pk, title, "Çıkarılanlar geri gelmez.",
+                        operation, lambda result: removal_summary(kind, result))
+
+    def _start_job(self, kind, collection_pk, title, note, operation, summarize):
+        if self._removal_cancel is not None:
+            return  # Aynı anda tek yazma işlemi
+        cancel = self._removal_cancel = threading.Event()
+        # Kapak istekleri araya girip hız sınırı riskini artırmasın.
+        self._cover_stop.set()
+        self.removalStarted.emit(title, note)
+
+        def finish(summary):
+            self._removal_cancel = None
+            if summary["deleted"]:
+                self.setPinned(collection_pk, False)
+                self.setHidden(collection_pk, False)
+            self.removalFinished.emit(collection_pk, summary)
+
+        def on_error(exc):
+            finish({"kind": kind, "removedIds": [], "addedCount": 0,
+                    "deleted": False, "success": False,
+                    "message": friendly_message(exc)})
+
+        self._run(lambda: operation(self.removalProgress.emit, cancel.is_set),
+                  lambda result: finish(summarize(result)),
+                  on_error)
+
+    # --- OCR ---
+
+    def _ocr_failed(self, request_id):
+        return lambda exc: self.ocrFailed.emit(request_id, friendly_message(exc))
+
+    @Slot(int, str, float, float, float, float)
+    def recognizeTextInRegion(self, request_id, image_url, x, y, w, h):
         """x/y/w/h: kullanıcının seçtiği alan, görsel boyutuna göre 0-1
         aralığında oran (tüm görsel için 0,0,1,1)."""
         if not image_url:
-            self.error.emit("Metin tanınacak bir görsel yok.")
+            self.ocrFailed.emit(request_id, "Metin tanınacak bir görsel yok.")
             return
         if not self._ocr.is_available():
-            self.error.emit(
-                "Tesseract OCR bulunamadı. Kurulu olduğundan ve PATH'te "
-                "olduğundan emin olun."
-            )
+            self.ocrFailed.emit(request_id, _TESSERACT_MISSING)
             return
 
         def do():
             text = self._ocr.extract_text(image_url, x, y, w, h)
             return text or "Seçilen alanda metin bulunamadı."
 
-        self._run(do, self.textRecognized.emit)
+        self._run(do, lambda text: self.textRecognized.emit(request_id, text),
+                  self._ocr_failed(request_id))
 
-    @Slot(str, float)
-    def recognizeTextInVideoFrame(self, video_url, position_seconds):
+    @Slot(int, str, float)
+    def recognizeTextInVideoFrame(self, request_id, video_url, position_seconds):
         """video_url'deki o anki (duraklatılmış) karenin tamamından metin okur."""
         if not video_url:
-            self.error.emit("Metin tanınacak bir video yok.")
+            self.ocrFailed.emit(request_id, "Metin tanınacak bir video yok.")
             return
         if not self._ocr.is_available():
-            self.error.emit(
-                "Tesseract OCR bulunamadı. Kurulu olduğundan ve PATH'te "
-                "olduğundan emin olun."
-            )
+            self.ocrFailed.emit(request_id, _TESSERACT_MISSING)
             return
         if not self._ocr.is_video_capture_available():
-            self.error.emit(
-                "ffmpeg bulunamadı. Videodan kare yakalamak için ffmpeg kurulu olmalı."
-            )
+            self.ocrFailed.emit(request_id, _FFMPEG_MISSING)
             return
 
         def do():
             text = self._ocr.extract_text_from_video(video_url, position_seconds)
             return text or "Bu karede metin bulunamadı."
 
-        self._run(do, self.textRecognized.emit)
+        self._run(do, lambda text: self.textRecognized.emit(request_id, text),
+                  self._ocr_failed(request_id))
 
-    @Slot(str, float)
-    def captureVideoFrame(self, video_url, position_seconds):
+    @Slot(int, str, float)
+    def captureVideoFrame(self, request_id, video_url, position_seconds):
         """Videodan bir kare yakalayıp geçici bir dosyaya kaydeder; kullanıcı
         bu dondurulmuş kare üzerinde bir bölge seçebilsin diye (videoFrameCaptured
         sinyaliyle dosya yolu döner). OCR'ın kendisini tetiklemez."""
         if not video_url:
-            self.error.emit("Kare yakalanacak bir video yok.")
+            self.ocrFailed.emit(request_id, "Kare yakalanacak bir video yok.")
             return
         if not self._ocr.is_video_capture_available():
-            self.error.emit(
-                "ffmpeg bulunamadı. Videodan kare yakalamak için ffmpeg kurulu olmalı."
-            )
+            self.ocrFailed.emit(request_id, _FFMPEG_MISSING)
             return
 
         def do():
             path = self._ocr.capture_video_frame_to_file(video_url, position_seconds)
             return QUrl.fromLocalFile(path).toString()
 
-        self._run(do, self.videoFrameCaptured.emit)
+        self._run(do, lambda url: self.videoFrameCaptured.emit(request_id, url),
+                  self._ocr_failed(request_id))
