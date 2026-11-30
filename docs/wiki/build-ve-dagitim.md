@@ -75,7 +75,7 @@ Gerekçe: Python, PyInstaller veya bağımlılık yükseltmesi, simge, başlatı
 * **Güncellemede kalıntı kalmaz (`[InstallDelete]`):** Inno yalnızca üzerine yazdığı için `{app}\_internal` yeni dosyalardan önce silinir. Silme yalnızca klasörde uygulamanın exe'si varsa yapılır; yabancı klasörün korunduğu gerçek kurulumla denendi. Eski QML önbelleği de silinir (derleme denemesi bu makinedeki önbelleği de siler). Uygulama QML disk önbelleğini kapalı tutar (`QML_DISABLE_DISK_CACHE`).
 * **`_internal` içine kullanıcı dosyası yazılmamalıdır:** her güncellemede silinir. Oturum, tercihler, kayıtlı giriş ve inen gönderiler başka yerdedir ve korunur.
 * Kurulum silme adımından sonra yarıda kalırsa uygulama açılmaz; kurulum dosyası yeniden çalıştırılmalıdır.
-* `LICENSE` ve üçüncü taraf lisans bildirimi henüz yok.
+* `LICENSE` (tüm hakları saklı), `THIRD_PARTY_NOTICES.txt` ve `licenses\` (LGPL, GPL metinleri) kurulum klasörüne konur. Bildirim dosyası paket sürümlerini içerir; bağımlılık yükseltmesinde yeniden üretilmelidir. `gpl-3.0.txt`, gnu.org'daki standart metinle aynı özettedir.
 
 ---
 
