@@ -10,6 +10,11 @@ Page {
     id: root
     property bool loading: false
     property bool loggingOut: false
+    // Sayfa tek hesaba aittir; hesap değişince yenisi açılır.
+    property string account: backend.currentAccount()
+    property var accountNames: backend.accounts()
+    property bool switching: false
+    property string switchingTo: ""
     property var collections: []
     property var covers: ({})
     property var pins: []  // sabitlenen kimlikler, sabitleme sırasıyla
@@ -32,6 +37,57 @@ Page {
     header: AppToolBar {
         titleText: "Koleksiyonlarım"
 
+        ToolButton {
+            id: accountButton
+            Layout.maximumWidth: 200
+            text: "@" + root.account
+            enabled: !root.loggingOut && !root.switching
+            onClicked: accountMenu.open()
+            Keys.onReturnPressed: clicked()
+            Accessible.name: "Hesap menüsü, açık hesap " + root.account
+            ToolTip.visible: hovered || visualFocus
+            ToolTip.delay: 500
+            ToolTip.text: "@" + root.account
+            contentItem: Label {
+                text: accountButton.text + "  \u25BE"
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                color: Theme.onDark
+                verticalAlignment: Text.AlignVCenter
+            }
+
+            Menu {
+                id: accountMenu
+                y: accountButton.height
+                width: 280
+
+                Repeater {
+                    model: root.accountNames
+                    delegate: MenuItem {
+                        required property string modelData
+                        text: "@" + modelData
+                        checkable: true
+                        checked: modelData === root.account
+                        onTriggered: {
+                            // Tıklama işareti kaldırmasın
+                            checked = Qt.binding(function() {
+                                return modelData === root.account })
+                            root.switchTo(modelData)
+                        }
+                    }
+                }
+                MenuSeparator {}
+                MenuItem {
+                    text: "Hesap ekle"
+                    onTriggered: root.addAccount()
+                }
+                MenuItem {
+                    text: "Bu hesabı kaldır…"
+                    onTriggered: removeAccountDialog.open()
+                }
+            }
+        }
+
         IconButton {
             id: revealButton
             visible: root.hasHidden
@@ -51,12 +107,6 @@ Page {
             iconName: "update"
             label: "Güncellemeleri denetle"
             onClicked: updateBridge.checkNow()
-        }
-        IconButton {
-            iconName: "logout"
-            label: "Çıkış yap"
-            enabled: !root.loggingOut
-            onClicked: logoutDialog.open()
         }
     }
 
@@ -123,6 +173,18 @@ Page {
         deleteDialog.open()
     }
 
+    function switchTo(name) {
+        if (switching || loggingOut || name === account) return
+        switchBanner.text = ""
+        backend.switchAccount(name)
+    }
+
+    function addAccount(name, message) {
+        root.StackView.view.push("LoginPage.qml", {
+            addMode: true, prefill: name || "", notice: message || ""
+        })
+    }
+
     function openCollection(item) {
         if (!item) return
         root.StackView.view.push("MediaPage.qml", {
@@ -149,11 +211,41 @@ Page {
         onAccepted: backend.deleteCollection(collectionId)
     }
 
+    // Geçiş sürerken eski hesapta işlem yapılmasın
+    Popup {
+        id: switchingPopup
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        dim: true
+        closePolicy: Popup.NoAutoClose
+        visible: root.switching && root.pageActive
+        padding: 20
+
+        background: Rectangle {
+            color: Theme.cardBg
+            radius: Theme.radius
+            border.color: Theme.borderColor
+        }
+
+        contentItem: RowLayout {
+            spacing: 12
+            BusyIndicator { running: root.switching }
+            Label {
+                text: "@" + root.switchingTo + " hesabına geçiliyor…"
+                textFormat: Text.PlainText
+                color: Theme.textColor
+            }
+        }
+    }
+
     ConfirmDialog {
-        id: logoutDialog
-        heading: "Çıkış Yap"
-        message: "Oturumun kapatılacak ve kayıtlı giriş bilgin silinecek."
-        confirmText: "Çıkış Yap"
+        id: removeAccountDialog
+        heading: "Hesabı Kaldır"
+        message: "@" + root.account + " hesabının Instagram oturumu kapatılacak; "
+                 + "bu bilgisayardaki oturumu ve kayıtlı şifresi silinecek. "
+                 + "Diğer hesaplar kalır."
+        confirmText: "Kaldır"
         onAccepted: {
             root.loggingOut = true
             backend.logout()
@@ -162,7 +254,7 @@ Page {
 
     Shortcut {
         sequences: [StandardKey.Refresh]
-        enabled: root.pageActive && !root.loading && !root.loggingOut
+        enabled: root.pageActive && !root.loading && !root.loggingOut && !root.switching
         onActivated: root.reload()
     }
     Shortcut {
@@ -184,6 +276,12 @@ Page {
         ErrorBanner {
             id: errorBanner
             onRetryClicked: root.reload()
+        }
+
+        // Geçiş hatası: açık hesapta kalınır
+        ErrorBanner {
+            id: switchBanner
+            showRetry: false
         }
 
         RowLayout {
@@ -412,6 +510,19 @@ Page {
 
     Connections {
         target: backend
+        function onAccountsChanged() { root.accountNames = backend.accounts() }
+        function onSwitchStarted(name) {
+            if (!root.pageActive) return
+            switchBanner.text = ""
+            root.switchingTo = name
+            root.switching = true
+        }
+        function onSwitchFailed(name, message, needsPassword) {
+            if (!root.switching) return
+            root.switching = false
+            if (needsPassword) root.addAccount(name, message)
+            else switchBanner.text = "@" + name + " hesabına geçilemedi. " + message
+        }
         function onCollectionsLoaded(list) {
             // Önce gizli liste: gizli kart bir an bile görünmesin
             root.hiddenIds = backend.loadHidden()
