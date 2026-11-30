@@ -1,5 +1,7 @@
 # Instagram Koleksiyon Yöneticisi
 
+![Sürüm](https://img.shields.io/badge/s%C3%BCr%C3%BCm-1.0.0-0A66C2)
+
 Instagram'da kaydettiğiniz gönderileri ve özel koleksiyonlarınızı masaüstünden modern, hızlı ve konforlu bir şekilde yönetmenizi sağlayan **PySide6 (Qt Quick / QML)** tabanlı masaüstü uygulaması.
 
 ---
@@ -36,6 +38,7 @@ Instagram web arayüzü ve mobil uygulaması, binlerce kaydedilmiş gönderi ara
   * Reels, video ve fotoğrafları tek tıkla bilgisayara indirme.
   * Büyük koleksiyonlarda gönderiler indikçe gösterilir.
   * "Beni hatırla" açıkken açılışta otomatik giriş.
+  * Kurulu uygulamada yeni sürüm bildirimi ve doğrulamalı güncelleme.
   * Tüm ağ ve görüntü işlemlerini ana arayüzü kilitlemeden yürüten `QThreadPool` arka plan mimarisi.
 * **Bağımsız Kurulum Sihirbazı:**
   * Inno Setup ile hazırlanan Türkçe kurulum sihirbazı.
@@ -59,6 +62,7 @@ Instagram web arayüzü ve mobil uygulaması, binlerce kaydedilmiş gönderi ara
 | Kaydedilenlerden çıkarma | Seçim çubuğunda veya önizlemede "Çıkar". Geri alınamaz. |
 | Arama ve sıralama | `Ctrl+F`. Açıklama ve hesap adında arar; tarih sıralaması paylaşım tarihine göredir. |
 | Yenileme, geri | `F5`, `Alt+Sol`. |
+| Güncelleme | Koleksiyonlar sayfasındaki güncelleme düğmesi. Açılış denetimi aynı pencereden kapatılır. |
 
 Büyük koleksiyonlarda gönderiler indikçe görünür. Liste tamamlanana kadar seçme, çıkarma ve sıralama kapalıdır; tek gönderi indirilebilir.
 
@@ -71,7 +75,6 @@ Büyük koleksiyonlarda gönderiler indikçe görünür. Liste tamamlanana kadar
 * Toplu ekleme ve çıkarma Instagram'ın hız sınırına takılabilir. Yeni bir işlemi önce önemsiz bir test koleksiyonunda deneyin.
 * Gizleme, uygulamayı kullanan birine karşı koruma sağlamaz. Aynı hesaba e-posta ile girerseniz gizlediğiniz koleksiyonlar görünür.
 * İki adımlı doğrulama kodu girişi desteklenmiyor.
-* Medya indirme henüz yok.
 * Ayrıntılar: [Bilinen Sınırlar](docs/wiki/bilinen-sinirlar.md).
 
 ---
@@ -129,27 +132,26 @@ python main.py
 ### 3. Testler
 
 ```powershell
-.\venv\Scripts\python.exe -m unittest discover tests
+.\venv\Scripts\python.exe -m pip install -r requirements-dev.txt -c requirements-lock.txt
+.\venv\Scripts\python.exe -m ruff check .
+.\venv\Scripts\python.exe -m pytest -q
 ```
 
 ---
 
 ## Dağıtım ve Kurulum Dosyası Oluşturma
 
-Uygulamayı bağımsız bir masaüstü yazılımı olarak derlemek için iki adım yeterlidir:
+```powershell
+.\venv\Scripts\python.exe -m pip install -r requirements-build.txt -c requirements-lock.txt
+```
 
-1. **PyInstaller ile Derleme:**
-   ```powershell
-   .\venv\Scripts\python.exe -m pip install pyinstaller==6.22.3
-   .\build_exe.bat
-   ```
-   *Çıktı:* `dist\InstagramKoleksiyonYoneticisi\InstagramKoleksiyonYoneticisi.exe`
+```powershell
+.\venv\Scripts\python.exe build_installer.py
+```
 
-2. **Inno Setup Kurulum Sihirbazı Oluşturma:**
-   ```powershell
-   & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
-   ```
-   *Çıktı:* `installer_output\InstagramKoleksiyonYoneticisi_Setup.exe`
+*Çıktı:* `dist\installer\InstagramKoleksiyonYoneticisi-Setup-X.Y.Z.exe` ve `.sha256`. Inno Setup 6 kurulu olmalıdır. Yayın, `tools/release.py` ve `vX.Y.Z` etiketiyle yapılır: [Sürüm Yayınlama](docs/wiki/surum-yayinlama.md).
+
+Kurulum dosyası imzasızdır. SmartScreen uyarısında "Ek bilgi → Yine de çalıştır" kullanılır. Akıllı Uygulama Denetimi engellerse bu seçenek çıkmaz; birkaç dakika sonra aynı dosyayı yeniden deneyin.
 
 ---
 
@@ -163,6 +165,8 @@ Projenin tüm mimari kararları, servis detayları, OCR boru hattı ve geliştir
 * **[Arayüz Katmanı](docs/wiki/arayuz-katmani.md):** QML bileşenleri ve Theme sistemi.
 * **[OCR ve Medya Boru Hattı](docs/wiki/ocr-ve-medya.md):** Kesişim matematiği ve kare yakalama akışı.
 * **[Derleme ve Dağıtım](docs/wiki/build-ve-dagitim.md):** PyInstaller ve Inno Setup yönergeleri.
+* **[Sürüm Yayınlama](docs/wiki/surum-yayinlama.md):** Etiketle yayın ve geri alma.
+* **[Güncelleme Sistemi](docs/wiki/guncelleme-sistemi.md):** Uygulama içi güncelleme ve güvenlik kuralları.
 * **[Testler ve Doğrulama](docs/wiki/testler.md):** Test kapsamı ve elle deneme notları.
 * **[Bilinen Sınırlar](docs/wiki/bilinen-sinirlar.md):** Sürüm kısıtları, gizlilik sınırları ve açık işler.
 * **[Geliştirme ve Commit Kuralları](docs/wiki/rules.md):** Kodlama ve Git commit standartları.
@@ -173,6 +177,7 @@ Projenin tüm mimari kararları, servis detayları, OCR boru hattı ve geliştir
 ## Güvenlik ve Gizlilik
 
 * Uygulama tamamen istemci taraflı (client-side) çalışır.
+* Kurulu uygulama açılışta yeni sürüm için GitHub'a tek bir istek gönderir; kimlik bilgisi eklenmez. Güncelleme penceresinden kapatılabilir.
 * Kullanıcı adı, şifre ve oturum bilgileri **kesinlikle** geliştiriciye veya herhangi bir üçüncü taraf sunucuya iletilmez; yalnızca doğrudan Instagram resmi sunucularıyla güvenli HTTPS protokolü üzerinden haberleşir.
 * "Beni hatırla" ile kaydedilen parola Windows Credential Locker'da şifreli tutulur.
 * `session.json` Windows hesabınıza bağlı olarak şifrelenir (DPAPI); başka bilgisayarda veya kullanıcıda açılmaz. Aynı Windows hesabında çalışan başka bir program yine de çözebilir, bu yüzden dosyayı paylaşmayın. "Çıkış yap" dosyayı ve kayıtlı giriş bilgisini siler.
