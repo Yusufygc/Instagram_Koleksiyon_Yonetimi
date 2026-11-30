@@ -21,12 +21,16 @@ class FakeService:
         self.allowed = True
         self.checks = []
         self.skipped = []
+        self.cleanups = 0
         self.launches = 0
         self.launch_error = None
         self.download_error = None
         self.release_download = threading.Event()
         self.release_download.set()
         self.download_cancelled = False
+
+    def cleanup_downloads(self):
+        self.cleanups += 1
 
     def update_check_allowed(self):
         return self.allowed
@@ -104,6 +108,12 @@ class UpdateBridgeTests(unittest.TestCase):
         self.service.allowed = False
         bridge.startupCheck()
         self.assertEqual((bridge.state, self.service.checks), ("idle", []))
+
+    def test_old_downloads_are_cleared_even_when_the_check_is_off(self):
+        bridge = self.make()
+        self.service.allowed = False
+        bridge.startupCheck()
+        self.assertEqual(self.service.cleanups, 1)
 
     def test_manual_check_always_answers_and_ignores_skip(self):
         self.make(found=None).checkNow()
