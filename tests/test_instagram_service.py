@@ -288,7 +288,7 @@ class PagedFetchTests(unittest.TestCase):
 class SessionUseTests(unittest.TestCase):
     def test_login_passes_username_to_session_store(self):
         store = mock.Mock()
-        with mock.patch("backend.instagram_service.InstagramClient") as client_class:
+        with mock.patch("backend.instagram_service.Client") as client_class:
             InstagramService(session_store=store).login("ayse", "gizli")
         client = client_class.return_value
         store.apply_to.assert_called_once_with(client, "ayse")
@@ -316,7 +316,7 @@ class AccountSwitchTests(unittest.TestCase):
         self.old = mock.Mock(name="eski")
         self.service._client = self.old
         self.service._account = "ayse"
-        patcher = mock.patch("backend.instagram_service.InstagramClient")
+        patcher = mock.patch("backend.instagram_service.Client")
         self.client = patcher.start().return_value
         self.client.user_id = 5
         self.addCleanup(patcher.stop)

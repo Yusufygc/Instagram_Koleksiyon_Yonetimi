@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from backend.instagram_client import InstagramClient
+from instagrapi import Client
 from backend.session_store import SessionStore
 
 TOKEN = "gizli-oturum-belirteci"
@@ -84,20 +84,20 @@ class SessionStoreTests(unittest.TestCase):
         self.assertTrue(client.override_app_version)
 
     def test_real_client_keeps_its_device_identity(self):
-        first = InstagramClient()
+        first = Client()
         SessionStore().save_from(first, "ayse")
-        second = InstagramClient()
+        second = Client()
         SessionStore().apply_to(second, "ayse")
         self.assertEqual(second.uuid, first.uuid)
         self.assertEqual(second.android_device_id, first.android_device_id)
 
     def test_accounts_keep_separate_sessions(self):
         store = SessionStore()
-        first, second = InstagramClient(), InstagramClient()
+        first, second = Client(), Client()
         store.save_from(first, "ayse")
         store.save_from(second, "a.b+c@ornek.com")
         for username, original in (("ayse", first), ("A.B+C@ornek.com", second)):
-            loaded = InstagramClient()
+            loaded = Client()
             self.assertTrue(store.apply_to(loaded, username))
             self.assertEqual(loaded.uuid, original.uuid)
 

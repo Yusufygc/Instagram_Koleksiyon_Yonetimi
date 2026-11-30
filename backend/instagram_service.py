@@ -3,9 +3,9 @@ import logging
 import threading
 import time
 
+from instagrapi import Client
 from instagrapi.exceptions import LoginRequired
 
-from .instagram_client import InstagramClient
 from .session_store import SessionStore
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ class InstagramService:
         self._lock = threading.Lock()
 
     def login(self, username, password):
-        client = InstagramClient()
+        client = Client()
         self._session_store.apply_to(client, username)
 
         # instagrapi mevcut oturumu önce doğrular, geçerliyse tekrar ağ
@@ -59,7 +59,7 @@ class InstagramService:
 
     def resume(self, username):
         """Şifre göndermeden hesabın kayıtlı oturumuna geçer."""
-        client = InstagramClient()
+        client = Client()
         if not self._session_store.apply_to(client, username) or not client.user_id:
             raise SessionExpired()
         try:
