@@ -229,6 +229,12 @@ class PreferenceTests(unittest.TestCase):
         self.assertEqual((prefs.check_on_startup, prefs.skipped_version), (False, "1.2.0"))
         self.assertFalse(us.update_check_allowed())
 
+    def test_failed_write_keeps_the_old_choices_and_does_not_raise(self):
+        us.skip_update_version("1.2.0")
+        with mock.patch("os.replace", side_effect=OSError("disk dolu")),                 self.assertLogs("backend.update_service", "WARNING"):
+            us.skip_update_version("1.3.0")
+        self.assertEqual(us.load_preferences().skipped_version, "1.2.0")
+
     def test_environment_can_turn_the_check_off(self):
         with mock.patch.dict(os.environ, {us.NO_UPDATE_CHECK_ENV: "1"}):
             self.assertFalse(us.update_check_allowed())

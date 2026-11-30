@@ -389,8 +389,13 @@ def load_preferences() -> UpdatePreferences:
 
 def save_preferences(prefs: UpdatePreferences) -> None:
     path = preferences_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(asdict(prefs), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    temp = path.with_suffix(".json.tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp.write_text(json.dumps(asdict(prefs), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        os.replace(temp, path)  # yazım yarıda kalırsa eski tercihler durur
+    except OSError as exc:
+        logger.warning("Güncelleme tercihleri kaydedilemedi: %s", exc)
 
 
 # ---------------------------------------------------------------- arayüz için kısa işlevler
