@@ -4,6 +4,12 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-12-01] REVIEW | Denetim düzeltmeleri (Aşama A)
+- Bulgu 1-15, 19 ve 20 düzeltildi; ayrıntılı durum [[denetim-2026-12-01]] sayfasında. 16-18 bilerek sona bırakıldı.
+- Karar: lisans "tüm hakları saklı". `delay_range` yerine yalnızca yazma istekleri arasına bekleme eklendi (listeleme yavaşlamasın). ffmpeg yedek yolu kaldırıldı.
+- Kendi gözden geçirmede iki hata bulunup giderildi: `logout` çağrısı kilit dışında kalmıştı; yanıt gövdesi yanlış günlükçü susturulduğu için gizlenmiyordu.
+- 283 test ve lint geçti. Exe özeti değişmedi; öz sınama ve Inno derlemesi geçti. Gerçek hesapla deneme yapılmadı.
+
 ## [2026-12-01] REVIEW | Kapsamlı sistem denetimi
 - 20 bulgu; ayrıntı ve aksiyon planı [[denetim-2026-12-01]] sayfasında. Uygulama kodu değiştirilmedi.
 - 248 test ve lint geçti. Kapak önbelleği yarışı, isteklerde zaman aşımı eksikliği ve OCR büyütme bellek artışı yerelde yeniden üretildi.
