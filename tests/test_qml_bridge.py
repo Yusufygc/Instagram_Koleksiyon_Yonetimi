@@ -7,14 +7,46 @@ import weakref
 
 from qt_app import app as _app
 
+from instagrapi import exceptions as ig
+from test_account_store import temp_settings
+
+from backend.account_store import AccountStore
+from backend.instagram_service import SessionExpired
 from backend.qml_bridge import Backend, download_summary
 
 
 class FakeInstagram:
     def login(self, username, password):
-        pass
+        self.account_calls.append(("login", username, password))
+        self._enter(username)
+
+    def resume(self, username):
+        self.account_calls.append(("resume", username))
+        self._enter(username)
+
+    def _enter(self, username):
+        self.release_login.wait(5)
+        if username in self.account_errors:
+            raise self.account_errors[username]
+
+    def logout(self):
+        self.account_calls.append(("logout",))
+
+    def migrated_account(self):
+        return self.migrated
+
+    def collections(self):
+        self.release_collections.wait(5)
+        return [{"id": "1"}]
 
     def __init__(self):
+        self.account_calls = []
+        self.account_errors = {}
+        self.migrated = None
+        self.release_login = threading.Event()
+        self.release_login.set()
+        self.release_collections = threading.Event()
+        self.release_collections.set()
         self.release_slow = threading.Event()
         self.slow_cancelled = None
         self.cover_calls = []
@@ -58,8 +90,22 @@ class FakeInstagram:
 
 
 class FakeCredentials:
-    def forget(self, username=None):
-        pass
+    def __init__(self, passwords=None, legacy=""):
+        self.passwords = dict(passwords or {})
+        self.legacy = legacy
+
+    def load(self, username):
+        return self.passwords.get(username, "")
+
+    def save(self, username, password):
+        self.passwords[username] = password
+
+    def forget(self, username):
+        self.passwords.pop(username, None)
+
+    def take_legacy_username(self):
+        legacy, self.legacy = self.legacy, ""
+        return legacy
 
 
 class FakeOcr:
@@ -122,7 +168,8 @@ class BridgeTests(unittest.TestCase):
         self.downloads = FakeDownloads()
         self.backend = Backend(self.instagram, FakeCredentials(), FakeOcr(),
                                download_service=self.downloads,
-                               folder_store=FakeFolderStore())
+                               folder_store=FakeFolderStore(),
+                               account_store=AccountStore(temp_settings(self)))
         self.addCleanup(self.backend.shutdown)
         self.events = []
         for name in ("mediasPage", "mediasLoaded", "mediasFailed", "removalStarted",
@@ -318,6 +365,177 @@ class BridgeTests(unittest.TestCase):
         self.backend.recognizeTextInRegion(42, "x", 0, 0, 1, 1)
         self.assertTrue(pump(lambda: self.named("textRecognized")))
         self.assertEqual(self.named("textRecognized")[0], (42, "metin"))
+
+
+class FakeLists:
+    def __init__(self):
+        self.saved = {}
+
+    def load(self, username, name):
+        return list(self.saved.get((username, name), []))
+
+    def save(self, username, name, ids):
+        self.saved[(username, name)] = list(ids)
+
+
+class AccountTests(unittest.TestCase):
+    def make(self, passwords=None, legacy="", migrated=None, accounts=()):
+        self.instagram = FakeInstagram()
+        self.instagram.migrated = migrated
+        self.credentials = FakeCredentials(passwords, legacy)
+        self.accounts = AccountStore(temp_settings(self))
+        for name in accounts:
+            self.accounts.add(name)
+        self.backend = Backend(self.instagram, self.credentials, FakeOcr(),
+                               FakeLists(), FakeDownloads(), FakeFolderStore(),
+                               account_store=self.accounts)
+        self.addCleanup(self.backend.shutdown)
+        self.events = []
+        for name in ("loggedIn", "loginFailed", "loggedOut", "switchStarted",
+                     "switchFailed", "collectionsLoaded", "removalStarted"):
+            getattr(self.backend, name).connect(
+                lambda *args, name=name: self.events.append((name, args)))
+        return self.backend
+
+    def named(self, name):
+        return [args for event, args in self.events if event == name]
+
+    def wait_for(self, name, count=1):
+        self.assertTrue(pump(lambda: len(self.named(name)) >= count), self.events)
+
+    def signed_in(self, name="ayse", **options):
+        options.setdefault("accounts", ("mehmet", name))
+        backend = self.make(**options)
+        backend.switchAccount(name)
+        self.wait_for("loggedIn")
+        self.events.clear()
+        self.instagram.account_calls.clear()
+        return backend
+
+    def test_single_account_version_becomes_the_first_account(self):
+        backend = self.make(legacy="Ayse", migrated="ayse")
+        self.assertEqual((backend.accounts(), backend.lastAccount()), (["Ayse"], "Ayse"))
+
+    def test_remembered_and_session_owner_can_be_two_accounts(self):
+        backend = self.make(legacy="ayse", migrated="mehmet")
+        self.assertEqual((backend.accounts(), backend.lastAccount()),
+                         (["ayse", "mehmet"], "mehmet"))
+
+    def test_login_adds_the_account_and_keeps_password_only_if_asked(self):
+        backend = self.make()
+        backend.login("ayse", "bir", True)
+        self.wait_for("loggedIn")
+        backend.login("mehmet", "iki", False)
+        self.wait_for("loggedIn", 2)
+        self.assertEqual(backend.accounts(), ["ayse", "mehmet"])
+        self.assertEqual(backend.currentAccount(), "mehmet")
+        self.assertEqual(self.credentials.passwords, {"ayse": "bir"})
+
+    def test_failed_login_adds_nothing_and_keeps_the_current_account(self):
+        backend = self.signed_in()
+        self.instagram.account_errors["can"] = ig.BadPassword("x")
+        with self.assertLogs("backend.workers", "WARNING"):
+            backend.login("can", "yanlis", True)
+            self.wait_for("loginFailed")
+        self.assertEqual((backend.currentAccount(), backend.accounts()),
+                         ("ayse", ["mehmet", "ayse"]))
+        self.assertEqual(self.credentials.passwords, {})
+
+    def test_switch_without_saved_password_uses_the_session(self):
+        backend = self.signed_in()
+        backend.switchAccount("mehmet")
+        self.wait_for("loggedIn")
+        self.assertEqual(self.instagram.account_calls, [("resume", "mehmet")])
+        self.assertEqual((backend.currentAccount(), backend.lastAccount()),
+                         ("mehmet", "mehmet"))
+        self.assertEqual(self.named("switchStarted"), [("mehmet",)])
+
+    def test_switch_with_saved_password_can_renew_the_session(self):
+        backend = self.signed_in(passwords={"mehmet": "iki"})
+        backend.switchAccount("mehmet")
+        self.wait_for("loggedIn")
+        self.assertEqual(self.instagram.account_calls, [("login", "mehmet", "iki")])
+
+    def failed_switch(self, error, **options):
+        backend = self.signed_in(**options)
+        self.instagram.account_errors["mehmet"] = error
+        with self.assertLogs("backend.workers", "WARNING"):
+            backend.switchAccount("mehmet")
+            self.wait_for("switchFailed")
+        self.assertEqual(backend.currentAccount(), "ayse")
+        self.assertEqual(self.named("loggedIn"), [])
+        return self.named("switchFailed")[0]
+
+    def test_expired_session_asks_for_the_password(self):
+        name, message, needs_password = self.failed_switch(SessionExpired())
+        self.assertEqual((name, needs_password), ("mehmet", True))
+        self.assertIn("süresi dolmuş", message)
+
+    def test_rejected_saved_password_asks_again(self):
+        result = self.failed_switch(ig.BadPassword("x"), passwords={"mehmet": "eski"})
+        self.assertTrue(result[2])
+
+    def test_network_error_does_not_ask_for_the_password(self):
+        name, message, needs_password = self.failed_switch(
+            ig.ClientConnectionError("yok"))
+        self.assertFalse(needs_password)
+        self.assertIn("Bağlantı", message)
+
+    def test_current_and_unknown_accounts_send_nothing(self):
+        backend = self.signed_in()
+        backend.switchAccount("ayse")
+        backend.switchAccount("yabanci")
+        self.assertEqual((self.instagram.account_calls, self.events), ([], []))
+
+    def test_late_list_of_the_old_account_is_dropped(self):
+        backend = self.signed_in()
+        self.instagram.release_collections.clear()
+        backend.loadCollections()
+        backend.switchAccount("mehmet")
+        self.wait_for("loggedIn")
+        self.instagram.release_collections.set()
+        backend._pool.waitForDone(3000)
+        pump(lambda: False, 0.2)
+        self.assertEqual(self.named("collectionsLoaded"), [])
+        backend.loadCollections()
+        self.wait_for("collectionsLoaded")
+
+    def test_no_switch_while_a_write_job_runs(self):
+        backend = self.signed_in()
+        backend.unsaveMedias(["1", "2", "3", "4", "5"], "7")
+        backend.switchAccount("mehmet")
+        self.assertEqual(self.named("switchStarted"), [])
+        backend.cancelRemoval()
+
+    def test_no_write_job_or_removal_while_switching(self):
+        backend = self.signed_in()
+        self.instagram.release_login.clear()
+        backend.switchAccount("mehmet")
+        backend.unsaveMedias(["1"], "7")
+        backend.logout()
+        self.assertEqual(self.named("removalStarted"), [])
+        self.instagram.release_login.set()
+        self.wait_for("loggedIn")
+        self.assertNotIn(("logout",), self.instagram.account_calls)
+
+    def test_removing_keeps_the_other_accounts(self):
+        backend = self.signed_in(passwords={"ayse": "bir", "mehmet": "iki"})
+        backend.setPinned("5", True)
+        backend.logout()
+        self.wait_for("loggedOut")
+        self.assertEqual((backend.accounts(), backend.currentAccount()),
+                         (["mehmet"], ""))
+        self.assertEqual(self.credentials.passwords, {"mehmet": "iki"})
+        self.assertIn(("logout",), self.instagram.account_calls)
+        # Sabitlemeler hesap yeniden eklenirse geri gelir
+        self.assertEqual(backend._lists.load("ayse", "pins"), ["5"])
+
+    def test_lists_follow_the_account(self):
+        backend = self.signed_in()
+        backend.setHidden("5", True)
+        backend.switchAccount("mehmet")
+        self.wait_for("loggedIn")
+        self.assertEqual(backend.loadHidden(), [])
 
 
 if __name__ == "__main__":
