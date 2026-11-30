@@ -8,19 +8,30 @@ Uygulamanın görsel katmanı Qt Quick ve QML ile geliştirilmiştir. Ekran boyu
 
 ```
 qml/
-├── main.qml                 # Ana pencere ve sayfa geçiş konteyneri (StackView)
-├── Theme.qml                # Renk, yazı boyutu ve stil tasarım tokenları (Singleton)
-├── qmldir                   # Modül ve Theme singleton bildirimi
+├── main.qml                 # Ana pencere, StackView ve tek RemovalDialog örneği
+├── Theme.qml                # Renk ve ölçü tokenları, icon() yardımcısı (Singleton)
+├── utils.js                 # fold(): aramada büyük/küçük harf ve İ/ı farkını yok sayar
+├── qmldir                   # Theme singleton bildirimi
 ├── pages/
-│   ├── LoginPage.qml        # Kullanıcı girişi, kayıtlı kimlik bilgileri yükleme
-│   ├── CollectionsPage.qml  # Koleksiyon kartları ve ızgara görünümü
-│   └── MediaPage.qml        # Koleksiyon içi gönderi ızgarası ve filtreleme
+│   ├── LoginPage.qml        # Giriş, otomatik giriş, şifreyi göster
+│   ├── CollectionsPage.qml  # Kapak görselli grid, arama, sıralama, sabitleme, gizleme, silme, çıkış
+│   └── MediaPage.qml        # Gönderi gridi, arama, sıralama, toplu seçim
 ├── dialogs/
-│   ├── PreviewDialog.qml    # Gönderi detay penceresi, açıklama, OCR aksiyonları
-│   └── UnsaveConfirmDialog.qml # Koleksiyondan çıkarma onay penceresi
+│   ├── PreviewDialog.qml    # Gönderi detayı, açıklama, OCR aksiyonları
+│   ├── ConfirmDialog.qml    # Silme, çıkarma ve çıkış için ortak onay
+│   ├── CollectionPickerDialog.qml  # Eklenecek hedef koleksiyonu seçme
+│   └── RemovalDialog.qml    # Toplu yazma (çıkarma/silme/ekleme) ilerlemesi ve özeti
 └── components/
-    └── MediaViewer.qml      # Fotoğraf, video, carousel ve alan seçici bileşen
+    ├── MediaViewer.qml      # Fotoğraf, video, carousel ve alan seçici
+    ├── KeyGrid.qml          # Klavyeyle gezilebilen grid, kaydırmayı koruyan güncelleme
+    ├── FocusRing.qml        # Grid kutusu odak çerçevesi
+    ├── IconButton.qml       # İpucu ve erişilebilir adı olan ikon düğmesi
+    ├── AppToolBar.qml       # Sabit yükseklikli üst çubuk
+    ├── AppScrollBar.qml     # Gerektiğinde görünen kaydırma çubuğu
+    └── ErrorBanner.qml      # Hata bandı
 ```
+
+İkonlar `assets/icons/` altındaki SVG dosyalarıdır (emoji kullanılmaz).
 
 ---
 
@@ -28,16 +39,18 @@ qml/
 
 ### 2.1. `Theme.qml` (Tasarım Sistemi)
 Tüm renkler ve UI sabitleri tek merkezden yönetilir:
-* **`primary` / `accent`:** Instagram mavisi ve vurgu tonları.
-* **`previewBg`:** Önizleme alanının mat koyu tonu (`#18191E`).
-* **`dangerColor`:** Çıkarma/silme aksiyonları için kırmızı uyarı rengi.
-* **`cardBg`, `cardRadius`:** Kart yapılarının görünüm parametreleri.
+* **`primary` / `accent`:** Beyaz metinle en az 4.5:1 kontrast veren mavi (`#0A66C2`).
+* **Renk biçimi:** QML sekiz haneli rengi `#AARRGGBB` olarak okur. `#00000099` tamamen saydamdır.
+* **Ölçüler:** `toolbarHeight`, `pageMargin`, `scrollGutter`, yazı boyutları.
 
 ### 2.2. `MediaViewer.qml` (Evrensel Medya Görüntüleyici)
 Üç farklı Instagram medya türünü tek bir bileşende sorunsuz sunar:
 1. **Fotoğraf (`mediaType == 1`):** `Image` bileşeni ile `PreserveAspectFit` oranında gösterilir.
 2. **Video (`mediaType == 2`):** `Video` bileşeni ve `MediaPlayer` ile tıkla-oynat/duraklat mantığıyla çalışır.
-3. **Carousel / Çoklu Slayt (`mediaType == 8`):** `SwipeView` üzerinde fotoğraflar ve videolar sıralanır; hover anında beliren ileri/geri okları ve alt `PageIndicator` ile gezilir.
+3. **Carousel / Çoklu Slayt (`mediaType == 8`):** `SwipeView` üzerinde fotoğraflar ve videolar sıralanır; hover veya klavye odağında beliren ileri/geri okları ve alt `PageIndicator` ile gezilir.
+
+* **Klavye:** `←`/`→` slayt, `Boşluk` video oynat/duraklat, `Esc` alan seçimini iptal eder.
+* **Veri:** `resources` ham JavaScript dizisi olarak verilmelidir. `ListModel`'e eklenen dizi iç içe `ListModel` olur, `.length` kaybolur ve carousel bozulur.
 
 #### Alan Seçim Mekanizması (`selectionMode`):
 * Kullanıcı OCR için bir bölge seçmek istediğinde `selectionArea` (`MouseArea`) devreye girer.
@@ -55,10 +68,48 @@ Gönderiyi modal bir diyalog içerisinde açar:
   - **Sonuç Kutusu:** Tanınan metin ve tek tıkla panoya kopyalama butonu.
   - **Instagram'da Aç:** Gönderiyi varsayılan web tarayıcısında açar.
 
+### 2.4. Liste Güncelleme Kuralları
+* Grid modeli yeniden atanınca kaydırma başa döner. Çıkarma ve silme sonrası güncellemeler `KeyGrid.keepPosition()` içinde yapılır.
+* `MediaPage`'den geri dönüş `goBack()` üzerinden yapılır; bu işlev süren gönderi indirmesini de durdurur.
+* `MediaPage` grid modeli yalnızca kimlik tutan bir `ListModel`'dir; delegate veriyi `visibleMedias[index]`'ten okur. Yeni sayfa sona eklenir (`syncRows`), böylece kaydırma ve yüklenmiş görseller korunur.
+
+### 2.5. Sayfa Davranışları
+* **Otomatik giriş:** "Beni hatırla" açık ve kayıtlı şifre varsa açılışta tek giriş denemesi yapılır. `.env` değerleri yalnızca alanları doldurur.
+* **Sayfalı yükleme:** İlk sayfada grid açılır. Liste tamamlanana kadar seçim, çıkarma, sıralama ve yenileme kapalıdır; arama açıktır. Yarıda hata olursa gelenler kalır ve bant "Liste eksik yüklendi." der.
+* **Arama ve sıralama:** Gönderiler açıklama ve hesap adında aranır. Tarih sıralaması paylaşım tarihidir; kaydetme tarihi verisi yoktur.
+* **Koleksiyona ekleme:** Seçim çubuğundan yapılır; gönderiler eski koleksiyonlarında da kalır. Taşıma yoktur.
+* **Sabitleme:** Sabitlenen koleksiyonlar her sıralamada sabitleme sırasıyla en başta durur.
+* **Gizleme:** Kapağın üstündeki göz düğmesi veya `H`. Gizliler üst çubuktaki göz düğmesiyle (`Ctrl+H`) görünür; her açılışta ve girişte kapalı başlar. Gizli koleksiyon varken "Tüm gönderiler" de saklanır, çünkü gizli gönderileri içerir.
+  - Liste, arama ve ekleme hedefleri yalnızca `openCollections`'ı kullanmalıdır; `collections` gizlileri de içerir.
+  - Bu bir görünüm gizlemesidir: PIN veya şifreleme yoktur, uygulamayı kullanan herkes gizlileri açabilir.
+
 ---
 
-## 3. İlgili Dokümanlar
+### 2.6. Pencere Yerleşimi
+Ölçekleri farklı iki ekran varken (ör. %100 ve %200) fare ana ekranda değilse Qt pencereyi görünmeyen bir konuma ve yanlış boyutta açabiliyor. `main.py`, `window_placement.center_on_screen` ile pencereyi ana ekranın ortasına koyar. Buradaki 1000×700 boyutu `main.qml` ile aynı tutulmalıdır.
+
+---
+
+## 3. Klavye Kısayolları
+
+| Tuş | Yer | İşlem |
+| :--- | :--- | :--- |
+| Ok tuşları, `Enter`, `Boşluk` | Gridler | Gezinme ve açma/seçme |
+| `Delete` | Koleksiyonlar | Silme onayı (yalnızca kullanıcı koleksiyonu) |
+| `P` | Koleksiyonlar | Seçili kartı sabitleme veya sabitlemeyi kaldırma |
+| `H`, `Ctrl+H` | Koleksiyonlar | Seçili kartı gizleme/açma; gizlileri gösterme/saklama |
+| `Ctrl+F`, `F5` | Koleksiyonlar, gönderiler | Arama, yenileme |
+| `Ctrl+A`, `Esc` | Gönderiler | Tümünü seçme, seçim modundan çıkma |
+| `Alt+Sol` | Gönderiler | Geri |
+
+Seçim yalnızca görünen gönderileri kapsar; arama ile gizlenen gönderi seçimden düşer.
+
+---
+
+## 4. İlgili Dokümanlar
 * [[mimari|Sistem Mimarisi]]
 * [[ocr-ve-medya|OCR ve Medya İşleme Boru Hattı]]
 * [[backend-servisleri|Backend Servisleri ve Köprü Mimarisi]]
+* [[testler|Testler ve Doğrulama]]
+* [[bilinen-sinirlar|Bilinen Sınırlar ve Açık İşler]]
 * [[rules|Geliştirme ve Commit Kuralları]]
