@@ -12,10 +12,17 @@ FILE_NAME = "uygulama.log"
 _QUERY = re.compile(r"\?[^\s'\"?]*=[^\s'\")]*")
 
 
+# instagrapi bozuk yanıtta gövdeyi kendi kaydının sonuna, ">>>" ardına ekler.
+_LIBRARY_BODY = re.compile(r">>> .*", re.DOTALL)
+
+
 class _RedactingFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         # Biçimlenmiş metin süzülür; hata dökümündeki adresler de gizlenir.
-        return _QUERY.sub("?…", super().format(record))
+        text = _QUERY.sub("?…", super().format(record))
+        if record.name == "instagrapi":
+            text = _LIBRARY_BODY.sub(">>> …", text)
+        return text
 
 
 def configure_logging(folder: str) -> logging.Handler:
@@ -29,8 +36,6 @@ def configure_logging(folder: str) -> logging.Handler:
     root.addHandler(handler)
     root.setLevel(logging.WARNING)
     logging.getLogger("backend").setLevel(logging.INFO)
-    # instagrapi hata kayıtlarına sunucu yanıtının gövdesini koyar.
-    logging.getLogger("private_request").setLevel(logging.CRITICAL + 1)
     sys.excepthook = lambda *error: logging.getLogger("backend").critical(
         "Yakalanmayan hata", exc_info=error)
     return handler

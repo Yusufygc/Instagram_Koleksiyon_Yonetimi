@@ -16,7 +16,7 @@ class LogFileTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = logging.getLogger()
-        names = ("", "backend", "private_request")
+        names = ("", "backend")
         levels = {name: logging.getLogger(name).level for name in names}
         patcher = mock.patch.object(sys, "excepthook")
         patcher.start()
@@ -55,11 +55,17 @@ class LogFileTests(unittest.TestCase):
         self.assertIn("beklenmedik", self.written())
 
     def test_library_response_bodies_are_not_recorded(self):
-        logging.getLogger("private_request").error("yanıt gövdesi")
-        logging.getLogger("backend.deneme").info("özet")
+        # instagrapi'nin bozuk yanıtta yazdığı kayıt: aynı günlükçü ve biçim.
+        from instagrapi import Client
+
+        Client().logger.error(
+            "Status %s: JSONDecodeError in private_request (user_id=%s, "
+            "endpoint=%s) >>> %s", 502, 5, "/v1/x/", "ilk satır\nGIZLI-GOVDE")
+        logging.getLogger("backend.deneme").info("özet >>> kalır")
         text = self.written()
-        self.assertNotIn("yanıt gövdesi", text)
-        self.assertIn("özet", text)
+        self.assertIn("Status 502", text)
+        self.assertNotIn("GIZLI-GOVDE", text)
+        self.assertIn("özet >>> kalır", text)
 
 
 if __name__ == "__main__":
