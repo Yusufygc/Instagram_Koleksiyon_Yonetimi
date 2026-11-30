@@ -32,6 +32,7 @@ Instagram Koleksiyon Yöneticisi projesinin mimarisini, iş mantığını, görs
 
 * [[testler]]: Testlerin çalıştırılması, kapsamı ve elle deneme sırasında dikkat edilecekler.
 * [[bilinen-sinirlar]]: Sürüm kısıtları, gizlilik sınırları, gerçek hesapta doğrulanmayanlar ve açık işler.
+* [[denetim-2026-12-01]]: Kalite, güvenlik, test, dağıtım, bellek ve zaman karmaşıklığı denetimi; bulgular ve aksiyon planı.
 
 ---
 
