@@ -253,6 +253,21 @@ def update_download_dir() -> Path:
     return Path(tempfile.gettempdir()) / f"{APP_NAME}Update"
 
 
+def cleanup_downloads(current_version: str = __version__, folder: Path | None = None) -> None:
+    """Kurulmuş ve daha eski kurulum dosyalarını, yarım indirmeleri siler. Daha yeni
+    bir dosya elle kurulmayı bekliyor olabileceği için kalır; install.log da kalır."""
+    name = re.compile(rf"{re.escape(APP_NAME)}-Setup-(\d+\.\d+\.\d+)\.exe(\.part)?")
+    for path in (folder or update_download_dir()).glob(f"{APP_NAME}-Setup-*"):
+        match = name.fullmatch(path.name)
+        if not match or (not match.group(2) and is_newer(match.group(1), current_version)):
+            continue
+        try:
+            path.unlink()
+        except OSError as exc:
+            # Kurulum henüz kapanmadıysa dosya kilitlidir; sonraki açılışta silinir.
+            logger.info("Eski kurulum dosyası şimdilik silinemedi: %s", exc)
+
+
 def download_installer(
     info: UpdateInfo,
     dest_dir: Path | None = None,
