@@ -10,6 +10,7 @@ Katmanlar: `qml/dialogs/UpdateDialog.qml` → `backend/update_bridge.py` → `ba
 2. **Karşılaştırma:** sürümler sayı olarak karşılaştırılır; taslak ve ön sürüm yok sayılır. Hiç yayın yoksa "güncelsiniz" denir.
 3. **İndirme:** kullanıcı "Güncelle" deyince, ilerleme çubuğuyla. Klasör `%TEMP%\InstagramKoleksiyonYoneticisiUpdate`.
 4. **Kurulum:** `/SILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /LOG=...` ile kabuksuz bağımsız süreç; uygulama kapanır ve kurulumdan sonra yeniden açılır.
+5. **Temizlik:** kurulu uygulama açılışta (denetim kapalı olsa da) bu klasördeki yüklü ve daha eski kurulum dosyalarını ve yarım indirmeleri siler. Daha yeni dosya elle kurulmayı bekliyor olabileceği için kalır; `install.log` da kalır. Kurulum henüz kapanmadıysa dosya sonraki açılışta silinir. Program klasörünün temizliği için [[build-ve-dagitim|kurulum sihirbazı]].
 
 Kapatma: penceredeki "Açılışta güncellemeleri denetle" kutusu veya `INSTAGRAMKOLEKSIYON_NO_UPDATE_CHECK=1`. Tercihler veri klasöründeki `updates.json` dosyasındadır.
 
