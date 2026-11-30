@@ -22,6 +22,7 @@ from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 from PySide6.QtQuickControls2 import QQuickStyle
 from backend import Backend
 from backend.app_paths import get_user_data_dir, is_isolated
+from backend.log_setup import configure_logging
 from backend.update_bridge import UpdateBridge
 from window_placement import center_on_screen
 
@@ -90,6 +91,7 @@ def main():
     if is_isolated() and os.environ.get(SELFTEST_ENV):
         sys.exit(_run_selftest(engine))
 
+    configure_logging(get_user_data_dir())
     backend = Backend()
     update_bridge = UpdateBridge()
     update_bridge.quitRequested.connect(app.quit)
