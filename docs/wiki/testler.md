@@ -23,6 +23,8 @@ Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instag
 | `test_build_verify.py` | Denemenin yalıtımı ve gerçek kurulum kaydının korunması (sahte `winreg`) |
 | `test_isolation.py`, `test_selftest.py` | Yalıtık çalışma ve paket öz sınaması |
 | `test_errors.py` | Kullanıcıya gösterilen hata mesajları |
+| `test_ocr_service.py` | Büyütme bellek sınırı, dış girdi denetimi, ffmpeg komutu ve hata metinleri (Tesseract, ffmpeg ve ağ sahte) |
+| `test_log_setup.py` | Günlük dosyası; adres ve yanıt gövdesi gizleme |
 | `test_qml_bridge.py` | Sonuç teslimi, iptal, tek seferde tek yazma işlemi, özet mesajları |
 | `test_account_store.py`, `test_credentials_store.py` | Hesap listesi; hesap başına şifre (sahte kasa) |
 | `test_qml_pages.py` | Gerçek QML sayfaları: açılış, hesap ekleme/geçiş/kaldırma, sayfalı yükleme, arama, sıralama, seçim, ekleme, sabitleme, gizleme, indirme, dar pencereye sığma |
@@ -40,6 +42,7 @@ Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instag
 * `Backend` kurulurken sahte `folder_store` ve `download_service` de verilmelidir; aksi halde test ağa çıkar veya gerçek İndirilenler klasörüne yazar.
 * `openDownloadFolder` başarılı olursa gerçek Gezgin penceresi açar; testler yalnızca açılamayan bir yol kullanır.
 * `SessionStore` testleri geçici klasör kullanır.
+* `InstagramService` yazma testleri `_write_gap = 0` verir; aksi halde istekler arası rastgele beklenir.
 * QML sayfa testleri pencere açmadan çalışır; tuş testleri `QTest` ile yapılır.
 
 ---
