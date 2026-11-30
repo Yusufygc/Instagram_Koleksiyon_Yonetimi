@@ -138,6 +138,17 @@ class UpdateBridgeTests(unittest.TestCase):
         self.assertTrue(pump(lambda: self.quits))
         self.assertEqual(self.service.launches, 1)
 
+    def test_progress_updates_only_the_progress_bar_once_per_percent(self):
+        bridge = self.make()
+        everything, progress = [], []
+        bridge.changed.connect(lambda: everything.append(1))
+        bridge.progressChanged.connect(lambda: progress.append(bridge.progress))
+        for done in range(1, 1001):
+            bridge._on_progress(done, 1000)
+        self.assertEqual(everything, [])
+        self.assertEqual(len(progress), 100)
+        self.assertEqual(progress[-1], 1.0)
+
     def test_failed_download_is_reported(self):
         self.offered()
         self.service.download_error = us.UpdateError("özet uyuşmuyor")

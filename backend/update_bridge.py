@@ -31,6 +31,8 @@ class UpdateBridge(QObject):
     waiting (engellendi, yeniden denenecek), blocked, error."""
 
     changed = Signal()
+    # Ayrı sinyal: changed bütün özellikleri (tercih dosyası dahil) yeniden okutur.
+    progressChanged = Signal()
     quitRequested = Signal()
     _progressed = Signal(int, int)
     _delivered = Signal(object, object)
@@ -67,7 +69,7 @@ class UpdateBridge(QObject):
     def message(self):
         return self._message
 
-    @Property(float, notify=changed)
+    @Property(float, notify=progressChanged)
     def progress(self):
         return self._progress
 
@@ -165,6 +167,7 @@ class UpdateBridge(QObject):
             self._progressed.emit(done, total)
 
         self._progress = 0.0
+        self.progressChanged.emit()
         self._set("downloading", f"{info.version} indiriliyor…")
         self._run(lambda: self._service.download_installer(info, progress=report),
                   self._on_download_done,
@@ -172,8 +175,10 @@ class UpdateBridge(QObject):
 
     @Slot(int, int)
     def _on_progress(self, done, total):
-        self._progress = done / total if total else 0.0
-        self.changed.emit()
+        value = done * 100 // total / 100 if total else 0.0
+        if value != self._progress:
+            self._progress = value
+            self.progressChanged.emit()
 
     def _on_download_done(self, path):
         self._installer = path
