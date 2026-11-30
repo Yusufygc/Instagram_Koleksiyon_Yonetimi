@@ -179,6 +179,39 @@ class InstallTests(unittest.TestCase):
                                 shell_execute=lambda path, params: 5)
 
 
+class CleanupTests(unittest.TestCase):
+    PREFIX = "InstagramKoleksiyonYoneticisi-Setup-"
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+
+    def files(self, *names):
+        for name in names:
+            (self.folder / name).write_bytes(b"x")
+
+    def left(self):
+        return sorted(path.name for path in self.folder.iterdir())
+
+    def test_installed_and_older_installers_are_removed(self):
+        newer = self.PREFIX + "1.3.0.exe"
+        self.files(self.PREFIX + "1.1.0.exe", self.PREFIX + "1.2.0.exe", newer,
+                   self.PREFIX + "1.3.0.exe.part", "install.log", "baska.exe")
+        us.cleanup_downloads("1.2.0", self.folder)
+        # Daha yeni dosya elle kurulmayı bekliyor olabilir
+        self.assertEqual(self.left(), sorted([newer, "install.log", "baska.exe"]))
+
+    def test_locked_file_is_left_for_next_time(self):
+        self.files(self.PREFIX + "1.1.0.exe")
+        with mock.patch.object(Path, "unlink", side_effect=PermissionError("kilitli")):
+            us.cleanup_downloads("1.2.0", self.folder)
+        self.assertEqual(self.left(), [self.PREFIX + "1.1.0.exe"])
+
+    def test_missing_folder_is_fine(self):
+        us.cleanup_downloads("1.2.0", self.folder / "yok")
+
+
 class PreferenceTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
