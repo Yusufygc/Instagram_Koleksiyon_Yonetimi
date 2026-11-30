@@ -4,6 +4,47 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-11-30] DOCS | Wiki ve README güncellemesi
+- [[testler]] ve [[bilinen-sinirlar]] sayfaları eklendi.
+- README'de desteklenen Python aralığı, PyInstaller kurulumu, kullanım ve güvenlik bölümleri düzeltildi.
+- Karar: Python ve `instagrapi` yükseltmesi ertelendi; giriş mevcut düzeltmeyle gerçek hesapta çalışıyor.
+
+## [2026-11-30] FIX | Pencerenin ekran dışında açılması
+- Ölçekleri farklı iki ekran varken (%100 ve %200) fare ana ekranda değilse pencere görünmeyen bir konuma ve iki kat boyutta açılıyordu. Pencere artık ana ekranın ortasına yerleştiriliyor (`window_placement.py`).
+
+## [2026-11-30] FIX | Şifreli girişin TypeError ile bitmesi
+- `instagrapi` 3.0.13 giriş anahtarını artık 404 dönen `qe/sync/` adresinden istiyordu. `InstagramClient` anahtarı `launcher/sync/` adresinden alıyor.
+- Kalıcı düzeltme `instagrapi` 3.2.3'te ve Python 3.11+ istiyor; Python 3.10 için son sürüm (3.1.0) hatayı içeriyor.
+- Sahipsiz eski oturum artık yüklenmediği için bu şifre adımı çalışmış ve hata görünür olmuştu.
+
+## [2026-11-30] FEAT | Otomatik giriş, sayfalı yükleme, hesap araması, koleksiyona ekleme ve sabitleme
+- "Beni hatırla" açıksa açılışta tek giriş denemesi yapılır.
+- Gönderiler sayfa geldikçe gösterilir; liste tamamlanana kadar yazma işlemleri kapalıdır.
+- Hesap adında arama ve paylaşım tarihine göre sıralama eklendi.
+- Seçilen gönderiler başka koleksiyona eklenebilir (taşıma yok).
+- Koleksiyonlar sabitlenebilir; sabitlemeler yalnızca yerelde tutulur (`CollectionListStore`).
+- Karar: indirme (tek gönderi ve seçim) ayrı bir aşamada planlanacak.
+- Koleksiyon gizleme eklendi. Karar: PIN yok, düğmeyle açılır; gizli koleksiyon varken "Tüm gönderiler" de saklanır.
+
+## [2026-11-30] FIX | Yanlış hesaba giriş, kilit beklemesi ve görev belleği
+- Kayıtlı oturum her kullanıcı adına yükleniyordu; başka bir kullanıcı adı yazılsa da eski hesaba giriş yapılabiliyordu. Oturum artık sahibine bağlı. Eski oturum dosyası bir kez tam girişle yenilenir.
+- Gönderi indirme kilidi tüm sayfalar boyunca tutuyordu. İndirme sayfa sayfa yapılıyor, geri dönünce ve iptalde duruyor.
+- Biten görevlerin yakaladığı değerler bellekte kalıyordu. Sonuçlar tek bir teslim sinyaliyle taşınıyor.
+- Ürün koleksiyonu artık listelenmiyor. Silme sırasında kapak istekleri duruyor. Koleksiyon gridi kaydırma konumunu koruyor.
+- Oturum, çıkış, hata mesajı ve sayfa güvenlik kuralları için testler eklendi.
+
+## [2026-11-30] FIX | Otomatik koleksiyonda silme riski ve kaybolan arka plan sonuçları
+- Otomatik "Tüm gönderiler" koleksiyonu silinebiliyordu; bu işlem tüm kaydedilenleri çıkarırdı. Silme yalnızca `MEDIA` türüne izin veriyor (arayüz ve servis).
+- Arka plan görevinin sonucu, `Worker` referansı tutulmadığı için kaybolabiliyordu.
+- Silmede tekil hatalar yutulup koleksiyon yine siliniyordu; artık hata veya iptalde koleksiyon silinmiyor.
+- Carousel `resources` dizisi `ListModel` içinde bozuluyordu. `#00000099` rengi saydam olduğu için rozet zemini görünmüyordu.
+
+## [2026-11-30] FEAT | Arayüz erişilebilirliği, arama/sıralama, toplu seçim ve kapak görselleri
+- Klavye kullanımı, görünür odak, SVG ikonlar, kontrast ve küçük pencere yerleşimi düzeltildi.
+- Ortak `ConfirmDialog` ve ilerleme gösteren `RemovalDialog` eklendi; eski iki onay dosyası kaldırıldı.
+- Genel `error` sinyali kaldırıldı; sonuçlar koleksiyon veya istek kimliği taşıyor.
+- Çıkış yapma, yenileme ve şifreyi gösterme eklendi. Servis ve köprü testleri `tests/` altında.
+
 ## [2026-09-25] FIX | Oturum dosyasının kullanıcı yerel veri dizinine (LOCALAPPDATA) taşınması
 - SessionStore sınıfı güncellenerek session.json dosya konumu Program Files yerine %LOCALAPPDATA%\InstagramKoleksiyonYoneticisi\ altına alındı.
 - Kurulum sihirbazı sonrasında oluşan [Errno 13] Permission denied yazma izin hatası tamamen giderildi.
