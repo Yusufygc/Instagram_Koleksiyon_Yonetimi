@@ -1,6 +1,6 @@
 # Bilinen Sınırlar ve Açık İşler
 
-Son güncelleme: 2026-11-30.
+Son güncelleme: 2026-12-01.
 
 ---
 
@@ -16,7 +16,8 @@ Son güncelleme: 2026-11-30.
 * Koleksiyon gizleme yalnızca **görünüm** gizlemesidir: PIN veya şifreleme yoktur, uygulamayı kullanan herkes göz düğmesiyle açabilir. Instagram tarafında bir şey değişmez.
 * Sabitleme ve gizleme listeleri girişte yazılan ada göre saklanır. Aynı hesaba e-posta ile girilirse liste boş görünür ve **gizli koleksiyonlar açıkta kalır**.
 * İndirilen dosyalar indirme klasöründe açıkta durur; gizli koleksiyondan inenler de buna dahildir.
-* OCR için yakalanan son video karesi `%TEMP%` altında `ig_ocr_frame_*.png` olarak kalır.
+* OCR için yakalanan son video karesi uygulama normal kapanınca silinir; zorla kapatmada `%TEMP%` altında `ig_ocr_frame_*.png` kalabilir.
+* `uygulama.log` veri klasöründedir. Adres sorguları gizlenir; hesap veya gönderi kimliği ve hata metinleri düz metin durur.
 * Oturum dosyaları Windows kullanıcısına bağlı şifrelenir (DPAPI). Kopyalanan dosya başka bilgisayarda veya kullanıcıda açılmaz. Aynı Windows kullanıcısıyla çalışan başka bir program ise dosyayı çözebilir.
 * **Çoklu hesap:** hesaplar arasında şifre sorulmadan geçilir. Uygulamayı açabilen herkes eklenen tüm hesaplara geçebilir ve gizli koleksiyonlarını açabilir. Açılışta son hesap şifresiz açılır; "Şifreyi hatırla" işaretlenmese de oturum saklanır.
 * Aynı hesap hem kullanıcı adıyla hem e-posta ile eklenirse listede iki ayrı hesap görünür.
@@ -31,6 +32,9 @@ Son güncelleme: 2026-11-30.
 * **İndirme gerçek hesapta denenmedi:** reels dosyalarının sesli ve en yüksek kalitede indiği, süresi dolan adresin davranışı.
 * Klasör seçme penceresi gerçek kullanımda ve paketlenmiş `.exe`'de denenmedi.
 * Ekran okuyucu denenmedi.
+* Zaman aşımı, doğrulama isteğinde durma ve hız sınırında durma yalnızca sahte istemci ve yerel sunucuyla denendi.
+* OCR gerçek bir Instagram video adresiyle denenmedi; protokol kısıtı yerel HTTPS sunucusuyla doğrulandı.
+* Yeni yayın kapıları GitHub Actions üzerinde henüz çalışmadı.
 * Kimlik yuvarlama hatası düzeltilmeden önce yapılan çıkarma ve ekleme işlemleri Instagram'a yanlış kimlikle gitti. Bu işlemlerin sonucu Instagram'dan kontrol edilmelidir.
 * Toplu yazma işlemleri Instagram hız sınırına takılabilir; işlem art arda 3 hatada durur. Koleksiyona ekleme önce tek gönderiyle denenmelidir.
 
@@ -43,7 +47,7 @@ Son güncelleme: 2026-11-30.
 * Kurulu paketle gerçek hesapta giriş, video oynatma ve klasör penceresi denenmedi.
 * Eski yönetici kurulumundan geçiş denenmedi. Yeni sürüm "yalnızca benim için" kurulursa eski kurulum ayrı bir kalıntı olarak durur.
 * Güncellemede temizlik geçici klasöre yapılan kurulumla denendi; iki gerçek yayın arasında denenmedi.
-* `LICENSE` ve üçüncü taraf lisans bildirimi (Qt/LGPL) yok; yayından önce karar verilmeli.
+* Lisans: tüm hakları saklı; üçüncü taraf bildirimleri eklendi. Hukuki yeterlilik uzmanca doğrulanmadı.
 
 ---
 
