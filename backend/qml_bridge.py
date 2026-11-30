@@ -1,16 +1,24 @@
 import logging
+import os
 import threading
 
 from PySide6.QtCore import QObject, QThreadPool, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices
 
 from .collection_list_store import CollectionListStore
 from .credentials_store import CredentialsStore
+from .download_folder_store import DownloadFolderStore
+from .download_service import TIMEOUT, DownloadService
 from .errors import friendly_message
 from .instagram_service import InstagramService
 from .ocr_service import OcrService
 from .workers import Worker
 
 logger = logging.getLogger(__name__)
+
+# Kapanışta görevlerin beklenme süresi: takılı bir indirme okuması zaman
+# aşımına uğrayıp yarım dosyasını silebilsin.
+_SHUTDOWN_WAIT_MS = (TIMEOUT[1] + 1) * 1000
 
 # Kapak istekleri arasındaki bekleme (saniye); hız sınırı riskini azaltır.
 _COVER_DELAY = 0.5
@@ -33,6 +41,25 @@ def _problem_parts(result, counts):
     if result["failed"]:
         parts.append(f"{result['failed']} gönderide hata oluştu.")
     return parts
+
+
+def download_summary(result):
+    """Toplu indirme özeti. removedIds boştur: indirme listeyi değiştirmez."""
+    counts = f"{result['saved']} gönderi indirildi."
+    if result["existing"]:
+        counts += f" {result['existing']} gönderi zaten vardı."
+    complete = result["saved"] + result["existing"] == result["total"]
+
+    if complete:
+        message = counts
+    else:
+        parts = _problem_parts(result, counts)
+        if result["error"] is not None:
+            parts.append(friendly_message(result["error"]))
+        message = " ".join(parts)
+
+    return {"kind": "download", "removedIds": [], "addedCount": 0,
+            "deleted": False, "success": complete, "message": message}
 
 
 def add_summary(result):
@@ -107,18 +134,26 @@ class Backend(QObject):
     textRecognized = Signal(int, str)
     videoFrameCaptured = Signal(int, str)
     ocrFailed = Signal(int, str)
+    # Tek gönderi indirme: gönderi kimliği, başarı, mesaj.
+    downloadFinished = Signal(str, bool, str)
     # İç kullanım: arka plan sonucunu arayüz iş parçacığına taşır.
     _delivered = Signal(object, object)
 
     def __init__(self, instagram_service: InstagramService = None,
                  credentials_store: CredentialsStore = None,
                  ocr_service: OcrService = None,
-                 list_store: CollectionListStore = None):
+                 list_store: CollectionListStore = None,
+                 download_service: DownloadService = None,
+                 folder_store: DownloadFolderStore = None):
         super().__init__()
         self._instagram = instagram_service or InstagramService()
         self._credentials = credentials_store or CredentialsStore()
         self._ocr = ocr_service or OcrService()
         self._lists = list_store or CollectionListStore()
+        self._downloader = download_service or DownloadService()
+        self._folders = folder_store or DownloadFolderStore()
+        self._downloading = set()  # tek indirmesi süren gönderi kimlikleri
+        self._download_stop = threading.Event()
         self._username = ""  # başarılı girişten sonra
         self._pool = QThreadPool.globalInstance()
         self._login_in_progress = False
@@ -139,7 +174,10 @@ class Backend(QObject):
         """Uygulama kapanırken uzun süren görevleri durdurur."""
         self._cover_stop.set()
         self._media_stop.set()
+        self._download_stop.set()
         self.cancelRemoval()
+        # İndirme görevleri yarım dosyalarını silebilsin.
+        self._pool.waitForDone(_SHUTDOWN_WAIT_MS)
 
     # --- Oturum ---
 
@@ -173,6 +211,8 @@ class Backend(QObject):
             return
         self._cover_stop.set()
         self._media_stop.set()
+        self._download_stop.set()
+        self._download_stop = threading.Event()
         self._credentials.forget()
 
         def done(_):
@@ -341,6 +381,75 @@ class Backend(QObject):
         self._run(lambda: operation(self.removalProgress.emit, cancel.is_set),
                   lambda result: finish(summarize(result)),
                   on_error)
+
+    # --- İndirme ---
+
+    @Slot("QVariantMap")
+    def downloadMedia(self, media):
+        """Tek gönderi indirir. Toplu işlemlerden bağımsızdır ve arayüzü
+        kilitlemez."""
+        media_id = str(media["id"])
+        if media_id in self._downloading:
+            return
+        self._downloading.add(media_id)
+        folder = self._folders.load()
+        stop = self._download_stop
+
+        def finish(ok, message):
+            self._downloading.discard(media_id)
+            self.downloadFinished.emit(media_id, ok, message)
+
+        def on_finished(result):
+            messages = {"saved": (True, "İndirildi"),
+                        "exists": (True, "Zaten indirilmiş"),
+                        "cancelled": (False, "İndirme iptal edildi.")}
+            finish(*messages[result])
+
+        self._run(lambda: self._downloader.download(media, folder, stop.is_set),
+                  on_finished,
+                  lambda exc: finish(False, friendly_message(exc)))
+
+    @Slot(str, result=bool)
+    def isDownloading(self, media_id):
+        return media_id in self._downloading
+
+    @Slot(list, str)
+    def downloadMedias(self, medias, source_pk):
+        """source_pk: işlemi başlatan sayfanın koleksiyonu."""
+        items = [dict(media) for media in medias]
+        folder = self._folders.load()
+        self._start_job(
+            "download", source_pk, "Gönderiler indiriliyor",
+            "İnen dosyalar klasörde kalır.",
+            lambda progress, cancel: self._downloader.download_many(
+                items, folder, progress, cancel),
+            download_summary,
+        )
+
+    @Slot(result=str)
+    def downloadFolder(self):
+        return self._folders.load()
+
+    @Slot(str, result=str)
+    def setDownloadFolder(self, folder_url):
+        """folder_url: klasör seçicinin verdiği file: adresi."""
+        path = QUrl(folder_url).toLocalFile()
+        if path:
+            self._folders.save(os.path.normpath(path))
+        return self._folders.load()
+
+    @Slot(result=str)
+    def openDownloadFolder(self):
+        """Başarıda boş metin, aksi halde kullanıcıya gösterilecek hata."""
+        folder = self._folders.load()
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError:
+            logger.warning("İndirme klasörü oluşturulamadı", exc_info=True)
+            return "İndirme klasörü açılamadı. İndirme klasörünü değiştir."
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(folder)):
+            return "İndirme klasörü açılamadı. İndirme klasörünü değiştir."
+        return ""
 
     # --- OCR ---
 
