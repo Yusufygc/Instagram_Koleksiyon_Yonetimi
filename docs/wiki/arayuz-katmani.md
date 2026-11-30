@@ -15,12 +15,12 @@ qml/
 ├── pages/
 │   ├── LoginPage.qml        # Giriş, otomatik giriş, şifreyi göster
 │   ├── CollectionsPage.qml  # Kapak görselli grid, arama, sıralama, sabitleme, gizleme, silme, çıkış
-│   └── MediaPage.qml        # Gönderi gridi, arama, sıralama, toplu seçim
+│   └── MediaPage.qml        # Gönderi gridi, arama, sıralama, toplu seçim, indirme klasörü
 ├── dialogs/
-│   ├── PreviewDialog.qml    # Gönderi detayı, açıklama, OCR aksiyonları
+│   ├── PreviewDialog.qml    # Gönderi detayı, açıklama, indirme, OCR aksiyonları
 │   ├── ConfirmDialog.qml    # Silme, çıkarma ve çıkış için ortak onay
 │   ├── CollectionPickerDialog.qml  # Eklenecek hedef koleksiyonu seçme
-│   └── RemovalDialog.qml    # Toplu yazma (çıkarma/silme/ekleme) ilerlemesi ve özeti
+│   └── RemovalDialog.qml    # Toplu işlem (çıkarma/silme/ekleme/indirme) ilerlemesi ve özeti
 └── components/
     ├── MediaViewer.qml      # Fotoğraf, video, carousel ve alan seçici
     ├── KeyGrid.qml          # Klavyeyle gezilebilen grid, kaydırmayı koruyan güncelleme
@@ -66,7 +66,9 @@ Gönderiyi modal bir diyalog içerisinde açar:
   - **Alan Seçerek Tara:** Kullanıcının fareyle belirlediği kutuyu tarar.
   - **İşlem Durumu:** Tarama esnasında `BusyIndicator` ve *"Seçilen alan taranıyor…"* geri bildirimi.
   - **Sonuç Kutusu:** Tanınan metin ve tek tıkla panoya kopyalama butonu.
+  - **İndir (ana düğme):** Açık gönderiyi indirir. Sonuç düğmenin altında görünür; başarıda "Klasörü aç" çıkar. Başka gönderinin sonucu gösterilmez; süren indirme önizleme yeniden açılınca görünür.
   - **Instagram'da Aç:** Gönderiyi varsayılan web tarayıcısında açar.
+* **Alçak pencere (`compact`):** OCR taranırken veya sonuç görünürken açıklama gizlenir (`captionHidden`); yoksa panel taşar. Yan panele satır eklerken 640×480 sığma testi çalıştırılmalıdır.
 
 ### 2.4. Liste Güncelleme Kuralları
 * Grid modeli yeniden atanınca kaydırma başa döner. Çıkarma ve silme sonrası güncellemeler `KeyGrid.keepPosition()` içinde yapılır.
@@ -77,6 +79,8 @@ Gönderiyi modal bir diyalog içerisinde açar:
 * **Otomatik giriş:** "Beni hatırla" açık ve kayıtlı şifre varsa açılışta tek giriş denemesi yapılır. `.env` değerleri yalnızca alanları doldurur.
 * **Sayfalı yükleme:** İlk sayfada grid açılır. Liste tamamlanana kadar seçim, çıkarma, sıralama ve yenileme kapalıdır; arama açıktır. Yarıda hata olursa gelenler kalır ve bant "Liste eksik yüklendi." der.
 * **Arama ve sıralama:** Gönderiler açıklama ve hesap adında aranır. Tarih sıralaması paylaşım tarihidir; kaydetme tarihi verisi yoktur.
+* **İndirme:** Seçim çubuğundaki "İndir" seçilenleri ekrandaki sırayla indirir. Dar pencerede (`width < 760`) "Koleksiyona ekle" düğmesi "Ekle" yazar. Seçim modundan çıkış "Bitti" veya `Esc` iledir.
+* **İndirme klasörü:** Gönderiler sayfasının araç çubuğundaki menü geçerli yolu gösterir; "Klasörü aç" ve "Klasörü değiştir" (`FolderDialog`) sunar.
 * **Koleksiyona ekleme:** Seçim çubuğundan yapılır; gönderiler eski koleksiyonlarında da kalır. Taşıma yoktur.
 * **Sabitleme:** Sabitlenen koleksiyonlar her sıralamada sabitleme sırasıyla en başta durur.
 * **Gizleme:** Kapağın üstündeki göz düğmesi veya `H`. Gizliler üst çubuktaki göz düğmesiyle (`Ctrl+H`) görünür; her açılışta ve girişte kapalı başlar. Gizli koleksiyon varken "Tüm gönderiler" de saklanır, çünkü gizli gönderileri içerir.
