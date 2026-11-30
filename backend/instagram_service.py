@@ -3,6 +3,8 @@ import logging
 import threading
 import time
 
+from instagrapi.exceptions import LoginRequired
+
 from .instagram_client import InstagramClient
 from .session_store import SessionStore
 
@@ -27,6 +29,10 @@ _PAGE_GAP = 0.02
 _COLLECTION_TYPES = ("ALL_MEDIA_AUTO_COLLECTION", USER_COLLECTION_TYPE)
 
 
+class SessionExpired(Exception):
+    """Kayıtlı oturum yok ya da Instagram kabul etmiyor; şifre gerekir."""
+
+
 class InstagramService:
     """instagrapi Client'ı sarar; Instagram'a özgü tüm iş mantığını (giriş,
     koleksiyonlar, gönderiler, kaydı çıkarma) tek yerde toplar. Qt/QML'den
@@ -35,6 +41,7 @@ class InstagramService:
     def __init__(self, session_store: SessionStore = None):
         self._session_store = session_store or SessionStore()
         self._client = None
+        self._account = ""
         self._cover_cache = {}
         self._collection_types = {}
         # Client paylaşılan durum tutar; arka plan görevleri sırayla erişir.
@@ -48,12 +55,39 @@ class InstagramService:
         # üzerinden giriş yapmaz.
         client.login(username, password)
 
+        self._activate(client, username)
+
+    def resume(self, username):
+        """Şifre göndermeden hesabın kayıtlı oturumuna geçer."""
+        client = InstagramClient()
+        if not self._session_store.apply_to(client, username) or not client.user_id:
+            raise SessionExpired()
+        try:
+            client.account_info()  # oturum hâlâ geçerli mi
+        except LoginRequired as exc:
+            raise SessionExpired() from exc
+        client.username = username
+        self._activate(client, username)
+
+    def _activate(self, client, username):
+        """Hesabı yalnızca giriş başarılı olunca değiştirir; eski hesabın
+        sunucu oturumu açık kalır."""
         self._session_store.save_from(client, username)
-        self._client = client
+        with self._lock:
+            self._client = client
+            self._account = username
+            self._cover_cache.clear()
+            self._collection_types.clear()
+
+    def migrated_account(self):
+        """Tek hesaplı sürümden taşınan oturumun sahibi; yoksa None."""
+        return self._session_store.migrated_owner
 
     def logout(self):
-        """Sunucudaki oturumu kapatmayı dener, yerel oturumu her durumda siler."""
+        """Geçerli hesabın sunucu oturumunu kapatmayı dener, yerel oturumunu
+        her durumda siler."""
         client, self._client = self._client, None
+        account, self._account = self._account, ""
         self._cover_cache.clear()
         self._collection_types.clear()
         try:
@@ -63,16 +97,18 @@ class InstagramService:
         except Exception:
             logger.warning("Sunucu oturumu kapatılamadı", exc_info=True)
         finally:
-            self._session_store.clear()
+            if account:
+                self._session_store.clear(account)
 
     def collections(self):
         """instagrapi.collections() hata olduğunda eksik listeyi sessizce
         döndürdüğü ve tür/kapak bilgisini attığı için sayfalama burada yapılır."""
+        client = self._client  # hesap değişse de liste tek hesaptan gelir
         items = []
         max_id = ""
         while True:
             with self._lock:
-                result = self._client.private_request(
+                result = client.private_request(
                     "collections/list/",
                     params={"collection_types": json.dumps(_COLLECTION_TYPES),
                             "max_id": max_id},
@@ -82,7 +118,9 @@ class InstagramService:
             max_id = result.get("next_max_id") or result.get("max_id") or ""
             if not result.get("more_available") or not max_id:
                 break
-        self._collection_types = {c["id"]: c["type"] for c in items}
+        with self._lock:
+            if client is self._client:
+                self._collection_types = {c["id"]: c["type"] for c in items}
         return items
 
     def cover_for(self, collection_pk):
@@ -112,12 +150,13 @@ class InstagramService:
         """collection_medias() yerine sayfa sayfa indirir: kilit sayfalar
         arasında bırakılır ve iptal denetlenir. İptalde eksik liste değil None
         döner, böylece yarım listeyle silme yapılamaz."""
+        client = self._client
         medias, max_id = [], ""
         while True:
             if should_cancel and should_cancel():
                 return None
             with self._lock:
-                page, max_id = self._client.collection_medias_v1_chunk(
+                page, max_id = client.collection_medias_v1_chunk(
                     collection_pk, max_id=max_id)
             medias.extend(page)
             if page and on_page:
@@ -133,8 +172,9 @@ class InstagramService:
         # Otomatik koleksiyonların kimliği sayısal değildir ve API'ye gönderilemez.
         if not str(collection_pk or "").isdigit():
             collection_pk = None
+        client = self._client
         result = self._for_each(
-            media_pks, lambda pk: self._client.media_unsave(pk, collection_pk),
+            media_pks, lambda pk: client.media_unsave(pk, collection_pk),
             on_progress, should_cancel)
         result["removed_ids"] = result.pop("done_ids")
         return result
@@ -144,8 +184,9 @@ class InstagramService:
         Sonuç sözlüğü remove_medias ile aynıdır, removed_ids yerine added_ids."""
         if not self._is_user_collection(target_pk):
             raise ValueError("Bu koleksiyona gönderi eklenemez.")
+        client = self._client
         result = self._for_each(
-            media_pks, lambda pk: self._client.media_save(pk, int(target_pk)),
+            media_pks, lambda pk: client.media_save(pk, int(target_pk)),
             on_progress, should_cancel)
         result["added_ids"] = result.pop("done_ids")
         return result
