@@ -1,6 +1,6 @@
 # Instagram Koleksiyon Yöneticisi
 
-![Sürüm](https://img.shields.io/badge/s%C3%BCr%C3%BCm-1.0.0-0A66C2)
+![Sürüm](https://img.shields.io/badge/s%C3%BCr%C3%BCm-1.1.0-0A66C2)
 
 Instagram'da kaydettiğiniz gönderileri ve özel koleksiyonlarınızı masaüstünden modern, hızlı ve konforlu bir şekilde yönetmenizi sağlayan **PySide6 (Qt Quick / QML)** tabanlı masaüstü uygulaması.
 
