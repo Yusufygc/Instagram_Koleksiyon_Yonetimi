@@ -18,6 +18,7 @@ from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from backend import Backend
+from window_placement import center_on_screen
 
 QLoggingCategory.setFilterRules(
     "qt.multimedia*=false\n"
@@ -50,6 +51,7 @@ app.setWindowIcon(QIcon(resource_path("assets", "app_icon.ico")))
 engine = QQmlApplicationEngine()
 
 backend = Backend()
+app.aboutToQuit.connect(backend.shutdown)
 engine.rootContext().setContextProperty("backend", backend)
 # Sadece test kolaylığı: .env varsa giriş alanlarını önceden doldur, otomatik giriş yapmaz
 engine.rootContext().setContextProperty("envUsername", os.environ.get("INSTAGRAM_USERNAME", ""))
@@ -58,5 +60,9 @@ engine.rootContext().setContextProperty("envPassword", os.environ.get("INSTAGRAM
 engine.load(resource_path("qml", "main.qml"))
 if not engine.rootObjects():
     sys.exit(-1)
+
+# Boyut main.qml'deki başlangıç boyutuyla aynı olmalı: yanlış ölçekle açılan
+# pencerenin kendi boyutuna güvenilemez.
+center_on_screen(engine.rootObjects()[0], app.primaryScreen(), 1000, 700)
 
 sys.exit(app.exec())
