@@ -16,7 +16,8 @@ _MESSAGES = (
      "Instagram istekleri geçici olarak sınırladı. Birkaç dakika bekleyip "
      "tekrar dene."),
     (ig.LoginRequired,
-     "Oturumun sona ermiş. Çıkış yapıp tekrar giriş yap."),
+     "Oturumun sona ermiş. Hesap menüsünden \"Hesap ekle\" ile bu hesaba "
+     "tekrar giriş yap."),
     ((ig.ClientConnectionError, requests.ConnectionError, requests.Timeout),
      "Bağlantı kurulamadı. İnternet bağlantını kontrol edip tekrar dene."),
 )
