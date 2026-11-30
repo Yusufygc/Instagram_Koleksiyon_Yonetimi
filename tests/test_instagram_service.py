@@ -5,6 +5,8 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest import mock
 
+from instagrapi.extractors import extract_media_v1
+
 from backend.instagram_service import InstagramService
 from backend.qml_bridge import removal_summary
 
@@ -60,6 +62,36 @@ def make_service(client, types=None):
     service._client = client
     service._collection_types = types if types is not None else {"10": "MEDIA"}
     return service
+
+
+# Gerçek gönderi kimlikleri 19 basamaklıdır ve instagrapi bunları sayı olarak verir.
+BIG_PK = 4040646977165317123
+
+
+class BigIdClient(FakeClient):
+    """Gönderiyi instagrapi'nin kendi ayrıştırıcısıyla üretir."""
+
+    def collection_medias_v1_chunk(self, pk, max_id=""):
+        return [extract_media_v1({
+            "pk": BIG_PK, "id": f"{BIG_PK}_5", "code": "abc", "media_type": 2,
+            "taken_at": 1700000000, "like_count": 0,
+            "user": {"pk": 5, "username": "ayse"},
+            "image_versions2": {"candidates": [
+                {"url": "https://cdn.test/k.jpg", "width": 1, "height": 1}]},
+            "video_versions": [
+                {"url": "https://cdn.test/a.mp4", "width": 1, "height": 1,
+                 "type": 101}],
+        })], ""
+
+
+class MediaIdTests(unittest.TestCase):
+    def test_media_ids_leave_the_service_as_exact_text(self):
+        service = make_service(BigIdClient())
+        self.assertEqual([m["id"] for m in service.medias("10")], [str(BIG_PK)])
+
+    def test_ids_removed_by_collection_delete_are_exact_text(self):
+        result = make_service(BigIdClient()).delete_collection("10")
+        self.assertEqual(result["removed_ids"], [str(BIG_PK)])
 
 
 class DeleteCollectionTests(unittest.TestCase):
