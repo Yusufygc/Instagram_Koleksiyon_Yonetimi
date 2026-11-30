@@ -69,6 +69,11 @@ Dialog {
     property string mediaId: ""
     property string collectionId: ""
     property bool canRemove: true  // liste yüklenirken çıkarma kapalı
+    property var media: null  // açık gönderinin tüm verisi (indirme için)
+    property bool downloading: false
+    property string downloadMessage: ""
+    property bool downloadFailed: false
+    readonly property bool downloadReady: !downloading
     property string ocrResult: ""
     property bool ocrBusy: false
     property bool isAreaOcr: false
@@ -77,6 +82,8 @@ Dialog {
     property int ocrRequest: 0
     // Alçak pencerede yan panel diyaloga sığsın
     readonly property bool compact: availablePanelHeight < 440
+    // Alçak pencerede OCR alanı açıklamanın yerini alır; yoksa panel taşar
+    readonly property bool captionHidden: compact && (ocrBusy || ocrResult.length > 0)
 
     function _newRequest() {
         ocrRequest = Math.floor(Math.random() * 1000000000) + 1
@@ -90,6 +97,7 @@ Dialog {
         previewUrl = ""
         videoUrl = ""
         resources = []
+        media = null
         ocrResult = ""
         ocrBusy = false
         isAreaOcr = false
@@ -99,6 +107,10 @@ Dialog {
     }
 
     function showFor(item) {
+        media = item
+        downloading = backend.isDownloading(item.id)
+        downloadMessage = ""
+        downloadFailed = false
         previewUrl = item.preview
         videoUrl = item.videoUrl
         mediaType = item.mediaType
@@ -114,6 +126,21 @@ Dialog {
         ocrRequest = 0
         viewer.selectionMode = false
         open()
+    }
+
+    function download() {
+        if (!media || downloading) return
+        downloading = true
+        downloadMessage = ""
+        downloadFailed = false
+        backend.downloadMedia(media)
+    }
+
+    function openFolder() {
+        var error = backend.openDownloadFolder()
+        if (error.length === 0) return
+        downloadMessage = error
+        downloadFailed = true
     }
 
     // Görsel varsa tamamını, yoksa (video) o an duraklatılmış kareyi tarar.
@@ -156,6 +183,13 @@ Dialog {
 
     Connections {
         target: backend
+        // İndirme sürerken başka gönderiye geçilmiş olabilir
+        function onDownloadFinished(mediaId, ok, message) {
+            if (mediaId !== root.mediaId) return
+            root.downloading = false
+            root.downloadFailed = !ok
+            root.downloadMessage = message
+        }
         function onTextRecognized(requestId, text) {
             if (requestId !== root.ocrRequest) return
             root.ocrBusy = false
@@ -209,6 +243,7 @@ Dialog {
             spacing: root.compact ? 2 : 12
 
             RowLayout {
+                visible: !root.captionHidden
                 Layout.fillWidth: true
                 spacing: 8
 
@@ -236,6 +271,7 @@ Dialog {
 
             ScrollView {
                 id: captionScroll
+                visible: !root.captionHidden
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 32
@@ -375,20 +411,60 @@ Dialog {
                 }
             }
 
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+
+                Button {
+                    id: downloadButton
+                    text: root.downloading ? "İndiriliyor…" : "İndir"
+                    highlighted: true
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: root.compact ? 38 : implicitHeight
+                    enabled: root.downloadReady
+                    onClicked: root.download()
+                }
+
+                RowLayout {
+                    visible: root.downloadMessage.length > 0
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Label {
+                        text: root.downloadMessage
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        font.pixelSize: Theme.fontSmall
+                        color: root.downloadFailed ? Theme.dangerColor : Theme.textColor
+                        Layout.fillWidth: true
+                    }
+
+                    Button {
+                        id: openFolderButton
+                        text: "Klasörü aç"
+                        flat: true
+                        Layout.preferredHeight: root.compact ? 32 : implicitHeight
+                        visible: !root.downloadFailed
+                        onClicked: root.openFolder()
+                    }
+                }
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
 
                 Button {
                     text: "Instagram'da Aç"
-                    highlighted: true
                     Layout.fillWidth: true
+                    Layout.preferredHeight: root.compact ? 38 : implicitHeight
                     onClicked: Qt.openUrlExternally(root.permalink)
                 }
 
                 Button {
                     text: "Çıkar"
                     flat: true
+                    Layout.preferredHeight: root.compact ? 38 : implicitHeight
                     Material.foreground: Theme.dangerColor
                     enabled: root.canRemove
                     onClicked: unsaveConfirmDialog.open()
