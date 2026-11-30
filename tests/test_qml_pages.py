@@ -8,7 +8,7 @@ from test_account_store import temp_settings
 from test_instagram_service import BIG_PK, BigIdClient, make_service
 from test_update_bridge import INFO, FakeService
 
-from PySide6.QtCore import QEventLoop, Qt, QTimer, QUrl
+from PySide6.QtCore import QDeadlineTimer, QEventLoop, Qt, QTimer, QUrl
 from PySide6.QtQml import QQmlApplicationEngine, QQmlEngine, QQmlExpression
 from PySide6.QtTest import QTest
 
@@ -167,6 +167,9 @@ class WindowTestCase(unittest.TestCase):
         self.updates = FakeService()
         self.update_bridge = UpdateBridge(self.updates)
         self.addCleanup(self.update_bridge.shutdown)
+        self.jobs = 0  # sonucu henüz arayüze ulaşmamış arka plan görevleri
+        for bridge in (self.backend, self.update_bridge):
+            self._count_jobs(bridge)
         for name, value in (("backend", self.backend),
                             ("updateBridge", self.update_bridge),
                             ("envUsername", env_username), ("envPassword", "p")):
@@ -174,19 +177,40 @@ class WindowTestCase(unittest.TestCase):
         self.engine.load(QUrl.fromLocalFile(os.path.abspath(MAIN_QML)))
         self.window = self.engine.rootObjects()[0]
         self.addCleanup(self.close, self.backend, self.engine, self.window)
-        wait(600)
+        self.settle()
+
+    def _count_jobs(self, bridge):
+        real_run = bridge._run
+
+        def counted(callback):
+            def deliver(value):
+                self.jobs -= 1
+                callback(value)
+            return deliver
+
+        def run(job, on_finished, on_error):
+            self.jobs += 1
+            real_run(job, counted(on_finished), counted(on_error))
+
+        bridge._run = run
+
+    def settle(self, held=0, timeout=15000):
+        """Arka plan sonuçları arayüze ulaşana ve sayfa geçişi bitene kadar
+        bekler: yavaş makinede sabit süre yetmez. held: testin bilerek
+        beklettiği görev sayısı."""
+        deadline = QDeadlineTimer(timeout)
+        wait(50)  # Qt.callLater ile ertelenen çağrı başlasın
+        while self.jobs > held or self.js("stack.busy"):
+            if deadline.hasExpired():
+                self.fail(f"Arayüz durulmadı; süren görev: {self.jobs}")
+            wait(20)
+        wait(200)  # yerleşim ve pencere animasyonları
 
     def sign_in(self):
-        """Giriş yapar. Sayfaya geçiş için bekler, sonra koleksiyon listesi
-        gerçekten gelene kadar bekler: yavaş makinede sabit süre yetmez."""
         self.backend.login("ayse", "gizli", False)
-        wait(600)
-        for _ in range(500):
-            if self.js("typeof collections !== 'undefined' && collections.length > 0",
-                       self.js("stack.currentItem")):
-                return
-            wait(20)
-        self.fail("Koleksiyon listesi gelmedi")
+        self.settle()
+        self.assertTrue(self.js("collections.length > 0",
+                                self.js("stack.currentItem")))
 
     def close(self, backend, engine, window):
         backend._instagram.release.set()
@@ -226,7 +250,7 @@ class RealMediaIdTests(WindowTestCase):
         self.start(RealIdInstagram())
         self.sign_in()
         self.js("openCollection(collections[1])", self.js("stack.currentItem"))
-        wait(600)
+        self.settle()
         self.media = self.js("stack.currentItem")
 
     def test_preview_download_finishes_on_screen(self):
@@ -234,7 +258,7 @@ class RealMediaIdTests(WindowTestCase):
         wait(300)
         self.downloads.release.set()
         self.js("previewDialog.download()", self.media)
-        wait(600)
+        self.settle()
         self.assertEqual(str(self.downloads.media[0]["id"]), str(BIG_PK))
         self.assertFalse(self.js("previewDialog.downloading", self.media))
         self.assertEqual(self.js("previewDialog.downloadMessage", self.media),
@@ -242,7 +266,7 @@ class RealMediaIdTests(WindowTestCase):
 
     def test_bulk_removal_sends_the_exact_ids(self):
         self.js("selectAll(); bulkDialog.accepted()", self.media)
-        wait(600)
+        self.settle()
         self.assertEqual(self.instagram.removed, [[str(BIG_PK)]])
         self.assertEqual(self.js("medias.length", self.media), 0)
 
@@ -280,7 +304,7 @@ class StartupTests(WindowTestCase):
         failing = FakeInstagram(login_error=AppError("olmadı"))
         with self.assertLogs("backend.workers", "WARNING"):
             self.start_with(failing)
-        wait(600)
+        wait(600)  # ikinci bir deneme gelmiyor: yokluk ancak süreyle sınanır
         self.assertEqual(failing.resumes, ["ayse"])
         self.assertEqual(self.js("stack.depth"), 1)
         self.assertIn("olmadı", self.current("errorBanner.text"))
@@ -319,7 +343,7 @@ class AccountMenuTests(WindowTestCase):
 
     def switch_to(self, name):
         self.page(f"switchTo('{name}')")
-        wait(600)
+        self.settle()
 
     def test_menu_shows_current_account_and_the_others(self):
         self.assertEqual(self.page("account"), "ayse")
@@ -366,7 +390,7 @@ class AccountMenuTests(WindowTestCase):
         self.page("addAccount()")
         wait(400)
         self.page("user.text = 'can'; pass.text = 'gizli'; submit()")
-        wait(600)
+        self.settle()
         self.assertEqual((self.js("stack.depth"), self.page("account")), (2, "can"))
         self.assertEqual(self.page("accountNames.join()"), "mehmet,ayse,can")
 
@@ -376,7 +400,7 @@ class AccountMenuTests(WindowTestCase):
         wait(400)
         with self.assertLogs("backend.workers", "WARNING"):
             self.page("user.text = 'can'; pass.text = 'x'; submit()")
-            wait(600)
+            self.settle()
         self.assertEqual(self.js("stack.depth"), 3)
         self.assertEqual(self.page("errorBanner.text"), "olmadı")
         self.assertEqual(self.backend.currentAccount(), "ayse")
@@ -386,17 +410,17 @@ class AccountMenuTests(WindowTestCase):
         wait(300)
         self.assertIn("@ayse", self.page("removeAccountDialog.message"))
         self.page("removeAccountDialog.accept()")
-        wait(900)
+        self.settle()
         self.assertEqual((self.instagram.logouts, self.js("stack.depth")), (1, 1))
         self.assertEqual(self.page("savedAccounts.join()"), "mehmet")
         self.page("switchTo('mehmet')")
-        wait(600)
+        self.settle()
         self.assertEqual((self.js("stack.depth"), self.page("account")), (2, "mehmet"))
 
     def test_toolbar_fits_the_minimum_width_with_a_long_name(self):
         self.backend.login("cok_uzun_bir_instagram_hesap_adi_ornegi", "x", False)
         self.window.setProperty("width", 640)
-        wait(800)
+        self.settle()
         right = self.page(
             "(function() { var row = accountButton.parent, r = 0;"
             "  for (var i = 0; i < row.children.length; i++)"
@@ -416,7 +440,7 @@ class PageTests(WindowTestCase):
 
     def open_media_page(self):
         self.js("openCollection(collections[1])", self.page)
-        wait(600)
+        self.settle()
         return self.js("stack.currentItem")
 
     def open_preview(self, index):
@@ -431,7 +455,7 @@ class PageTests(WindowTestCase):
         self.assertTrue(self.js("previewDialog.downloading", media))
         self.assertFalse(self.js("previewDialog.downloadReady", media))
         self.downloads.release.set()
-        wait(600)
+        self.settle()
         # Python tarafı gönderi sözlüğünü eksiksiz almalı
         self.assertEqual(self.downloads.media[0]["id"], "1")
         self.assertEqual(self.downloads.media[0]["username"], "hesap1")
@@ -448,7 +472,7 @@ class PageTests(WindowTestCase):
                 " { type: 'video', thumbnail: '', video: 'https://c/2.mp4' } ] })", media)
         self.downloads.release.set()
         self.js("previewDialog.download()", media)
-        wait(600)
+        self.settle()
         self.assertEqual(media_files(self.downloads.media[0]),
                          [("https://c/1.jpg", "ayse_7_1.jpg"),
                           ("https://c/2.mp4", "ayse_7_2.mp4")])
@@ -458,7 +482,7 @@ class PageTests(WindowTestCase):
                 " preview: '', videoUrl: '', resources: ["
                 " { type: 'video', thumbnail: '', video: 'https://c/2.mp4' } ] }], '1')",
                 media)
-        wait(600)
+        self.settle()
         self.assertEqual(media_files(self.downloads.many[0]),
                          [("https://c/2.mp4", "ayse_7_1.mp4")])
 
@@ -471,7 +495,7 @@ class PageTests(WindowTestCase):
         wait(300)
         self.assertFalse(self.js("previewDialog.downloading", media))
         self.downloads.release.set()
-        wait(600)
+        self.settle()
         self.assertEqual(self.js("previewDialog.downloadMessage", media), "")
 
     def test_reopened_preview_shows_the_running_download(self):
@@ -483,7 +507,7 @@ class PageTests(WindowTestCase):
         wait(300)
         self.assertTrue(self.js("previewDialog.downloading", media))
         self.downloads.release.set()
-        wait(600)
+        self.settle()
         self.assertEqual(self.js("previewDialog.downloadMessage", media), "İndirildi")
 
     def test_folder_that_cannot_be_opened_is_reported(self):
@@ -496,7 +520,7 @@ class PageTests(WindowTestCase):
         media = self.open_media_page()
         self.js("sortMode = 1; selectAll()", media)
         self.js("downloadSelectedButton.clicked()", media)
-        wait(600)
+        self.settle()
         self.assertEqual([m["id"] for m in self.downloads.many],
                          ["1", "3", "5", "0", "4", "2"])
         self.assertEqual(self.downloads.many[0]["username"], "hesap1")
@@ -525,7 +549,7 @@ class PageTests(WindowTestCase):
         media = self.open_preview(1)
         self.downloads.release.set()
         self.js("previewDialog.download()", media)
-        wait(600)
+        self.settle()
         for state in ("previewDialog.ocrResult = ''",
                       "previewDialog.ocrBusy = true",
                       "previewDialog.ocrBusy = false; "
@@ -545,7 +569,7 @@ class PageTests(WindowTestCase):
     def test_toolbar_button_checks_and_shows_the_offer(self):
         self.assertFalse(self.js("updateDialog.visible"))
         self.js("updateButton.clicked()", self.page)
-        wait(600)
+        self.settle()
         self.assertEqual(self.updates.checks, [True])
         self.assertTrue(self.js("updateDialog.visible"))
         self.assertEqual(self.update_bridge.state, "available")
@@ -556,19 +580,19 @@ class PageTests(WindowTestCase):
         self.window.setProperty("height", 480)
         self.updates.found = INFO.__class__(**{**INFO.__dict__, "notes": "satir " * 600})
         self.js("updateButton.clicked()", self.page)
-        wait(600)
+        self.settle()
         self.assertLessEqual(self.js("updateDialog.height"), 480)
         self.assertLessEqual(self.js("updateDialog.width"), 640)
         self.js("updateDialog.close()")
         wait(300)
         self.assertFalse(self.update_bridge.dialogOpen)
         self.js("updateButton.clicked()", self.page)
-        wait(600)
+        self.settle()
         self.assertTrue(self.js("updateDialog.visible"))
 
     def test_startup_check_choice_is_saved_from_the_dialog(self):
         self.js("updateButton.clicked()", self.page)
-        wait(600)
+        self.settle()
         self.js("updateDialog.setStartupCheck(false)")
         self.assertFalse(self.updates.allowed)
 
@@ -629,7 +653,7 @@ class PageTests(WindowTestCase):
         self.assertTrue(self.js("pickerDialog.visible", media))
         self.assertFalse(self.js("pickerDialog.canAccept", media))
         self.js("pickerDialog.choose(0); pickerDialog.accept()", media)
-        wait(600)
+        self.settle()
         self.assertEqual(self.instagram.added,
                          [(["0", "1", "2", "3", "4", "5"], "2")])
         self.assertEqual(self.js("medias.length", media), 6)
@@ -664,7 +688,7 @@ class PageTests(WindowTestCase):
     def test_saved_pins_apply_when_the_list_loads(self):
         self.lists.saved[("ayse", "pins")] = ["9"]
         self.js("reload()", self.page)
-        wait(600)
+        self.settle()
         self.assertEqual(self.shown_collections(1), "9")
 
     def test_search_also_filters_pinned_collections(self):
@@ -687,7 +711,7 @@ class PageTests(WindowTestCase):
     def test_deleted_collection_loses_its_pin(self):
         self.pin(5)
         self.backend.deleteCollection("5")
-        wait(600)
+        self.settle()
         self.assertEqual(self.lists.saved[("ayse", "pins")], [])
 
     # collections[0] "Tüm gönderiler", collections[n] kimliği "n" olan koleksiyon
@@ -720,7 +744,7 @@ class PageTests(WindowTestCase):
     def test_saved_hidden_list_applies_when_the_list_loads(self):
         self.lists.saved[("ayse", "hidden")] = ["1"]
         self.js("reload()", self.page)
-        wait(600)
+        self.settle()
         self.assertFalse(self.js("showHidden", self.page))
         self.assertEqual(self.listed()[0], "2")
 
@@ -736,7 +760,7 @@ class PageTests(WindowTestCase):
     def test_id_missing_from_the_account_keeps_all_posts_visible(self):
         self.lists.saved[("ayse", "hidden")] = ["silinmis"]
         self.js("reload()", self.page)
-        wait(600)
+        self.settle()
         self.assertEqual(len(self.listed()), 60)
 
     def test_search_and_pins_do_not_reveal_hidden_ones(self):
@@ -751,7 +775,7 @@ class PageTests(WindowTestCase):
         ids = self.js("targets.map(function(c) { return c.id }).join()", media)
         self.assertNotIn("2", ids.split(","))
         self.js("goBack()", media)
-        wait(600)
+        self.settle()
         self.js("showHidden = true", self.page)
         media = self.open_media_page()
         ids = self.js("targets.map(function(c) { return c.id }).join()", media)
@@ -783,7 +807,7 @@ class PageTests(WindowTestCase):
     def test_deleted_collection_leaves_the_hidden_list(self):
         self.hide(5)
         self.backend.deleteCollection("5")
-        wait(600)
+        self.settle()
         self.assertEqual(self.lists.saved[("ayse", "hidden")], [])
         self.assertIn("ALL_MEDIA_AUTO_COLLECTION", self.listed())
 
@@ -806,7 +830,7 @@ class PageTests(WindowTestCase):
 
     def open_loading_page(self):
         self.js("openCollection(collections[2])", self.page)
-        wait(600)
+        self.settle(held=1)  # bu yüklemeyi test bekletir
         return self.js("stack.currentItem")
 
     def send_page(self, first, last):
