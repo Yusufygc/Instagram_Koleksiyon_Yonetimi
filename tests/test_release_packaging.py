@@ -118,6 +118,25 @@ class InstallerTests(unittest.TestCase):
         self.assertRegex(iss, r'Name: "desktopicon";.*Flags: unchecked')
         self.assertEqual([c for c in iss if ord(c) < 32 and c not in "\n\r\t"], [])
 
+    def test_upgrade_removes_what_the_old_version_left(self):
+        iss = read("packaging", f"{version.APP_NAME}.iss", encoding="utf-8-sig")
+        section = iss.split("[InstallDelete]")[1].split("\n[")[0]
+        entries = [line for line in section.splitlines() if line.startswith("Type:")]
+        self.assertEqual(len(entries), 2)
+        # Seçilen klasörde bizim exe yoksa içindeki hiçbir şey silinmez
+        self.assertIn('Name: "{app}\\_internal"; Check: IsPreviousInstall', entries[0])
+        self.assertIn("FileExists(ExpandConstant('{app}\\{#MyAppExeName}'))", iss)
+        self.assertIn("\\cache\\qmlcache", entries[1])
+        # Kullanıcı verisi silinmez
+        for name in ("session.json", "updates.json"):
+            self.assertNotIn(name, section)
+
+    def test_qml_disk_cache_is_off(self):
+        # Qt önbelleği yalıtım klasörünü tanımaz ve eski sürümün dosyalarını tutar.
+        import main  # noqa: F401 - içe aktarınca ortam ayarlanır
+
+        self.assertEqual(os.environ.get("QML_DISABLE_DISK_CACHE"), "1")
+
     def test_whole_flow_checks_the_installer_it_built(self):
         with tempfile.TemporaryDirectory() as folder:
             installer = Path(folder) / build_installer.installer_path().name
