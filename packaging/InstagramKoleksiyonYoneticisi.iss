@@ -1,22 +1,38 @@
-; Instagram Koleksiyon Yöneticisi - Inno Setup kurulum betiği
-; Kaynak: dist\InstagramKoleksiyonYoneticisi\ (build_exe.bat ile PyInstaller'dan üretilir)
+﻿; Instagram Koleksiyon Yöneticisi - Inno Setup kurulum betiği
+; Derleme: python build_installer.py (sürüm /DAppVersion ile gelir)
+
+#ifndef AppVersion
+  #error AppVersion tanımlı değil: python build_installer.py ile derle
+#endif
 
 #define MyAppName "Instagram Koleksiyon Yöneticisi"
-#define MyAppVersion "1.0.0"
 #define MyAppExeName "InstagramKoleksiyonYoneticisi.exe"
-#define MyAppDir "dist\InstagramKoleksiyonYoneticisi"
+#define MyAppDir "..\dist\InstagramKoleksiyonYoneticisi"
+#define MyAppUrl "https://github.com/Yusufygc/Instagram_Koleksiyon_Yonetimi"
 
 [Setup]
+; AppId SABİT: değişirse sonraki sürüm üstüne yazmaz, ikinci kurulum olur
 AppId={{6F1B7C0E-6D9E-4E3E-9C3B-6C4B3B5A9F21}
 AppName={#MyAppName}
-AppVersion={#MyAppVersion}
+AppVersion={#AppVersion}
+AppVerName={#MyAppName} {#AppVersion}
+AppPublisherURL={#MyAppUrl}
+AppSupportURL={#MyAppUrl}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
+; Yönetici izni istemez: güncelleme sessiz çalışır ve derleme denemesi yapılabilir
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+; Güncellemede çalışan uygulama kapatılır; yeniden açmayı [Run] yapar
+CloseApplications=yes
+RestartApplications=no
+ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-OutputDir=installer_output
-OutputBaseFilename=InstagramKoleksiyonYoneticisi_Setup
-SetupIconFile=assets\app_icon.ico
+OutputDir=..\dist\installer
+; Sürümlü ad: güncelleyici bu deseni arar
+OutputBaseFilename=InstagramKoleksiyonYoneticisi-Setup-{#AppVersion}
+SetupIconFile=..\assets\app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2
 SolidCompression=yes
@@ -26,7 +42,7 @@ WizardStyle=modern
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "Masaüstü kısayolu oluştur"; GroupDescription: "Ek simgeler:"
+Name: "desktopicon"; Description: "Masaüstü kısayolu oluştur"; GroupDescription: "Ek simgeler:"; Flags: unchecked
 
 [Files]
 Source: "{#MyAppDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -38,8 +54,31 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+; Uygulama içi güncelleme (/SILENT) sonrası uygulama kendiliğinden açılır
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: RelaunchAfterUpdate
+
+; Kullanıcı verisi (%LOCALAPPDATA%\InstagramKoleksiyonYoneticisi) kaldırıcıyla SİLİNMEZ.
 
 [Code]
+function HasParam(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), Name) = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
+{ /SILENT (güncelleme) yeniden açar; /VERYSILENT (derleme denemesi) açmaz. }
+function RelaunchAfterUpdate: Boolean;
+begin
+  Result := WizardSilent and not HasParam('/VERYSILENT');
+end;
+
 var
   DepsPage: TWizardPage;
   DepsInfoLabel: TNewStaticText;
@@ -106,7 +145,8 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssPostInstall then
+  { Sessiz kurulumda (güncelleme, deneme) başka program kurulmaz. }
+  if (CurStep = ssPostInstall) and not WizardSilent then
   begin
     if CBTesseract.Enabled and CBTesseract.Checked then
       InstallOptionalDependency('UB-Mannheim.TesseractOCR', 'Tesseract OCR');
