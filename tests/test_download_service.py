@@ -4,6 +4,7 @@ import unittest
 
 import requests
 
+from backend.errors import AppError
 from backend.download_service import DownloadService, media_files
 
 CDN = "https://cdn.test/"
@@ -71,7 +72,7 @@ class DownloadTests(unittest.TestCase):
             return file.read()
 
     def fails(self, media, text):
-        with self.assertRaisesRegex(RuntimeError, text):
+        with self.assertRaisesRegex(AppError, text):
             self.service.download(media, self.folder)
         self.assertEqual(self.files(), [])
 
@@ -139,7 +140,7 @@ class DownloadTests(unittest.TestCase):
     def test_network_error_is_not_reported_as_folder_error(self):
         for error, expected in (
                 (requests.ConnectionError(), requests.ConnectionError),
-                (requests.exceptions.ChunkedEncodingError(), RuntimeError)):
+                (requests.exceptions.ChunkedEncodingError(), AppError)):
             def broken(url, **kwargs):
                 raise error
             with self.assertRaises(expected) as caught:
@@ -149,7 +150,7 @@ class DownloadTests(unittest.TestCase):
     def test_unwritable_folder_has_its_own_message(self):
         with open(self.folder, "w", encoding="utf-8") as file:
             file.write("klasör değil")
-        with self.assertRaisesRegex(RuntimeError, "Klasöre yazılamadı"):
+        with self.assertRaisesRegex(AppError, "Klasöre yazılamadı"):
             self.service.download(video(), self.folder)
 
     def test_cancel_removes_the_partial_file(self):

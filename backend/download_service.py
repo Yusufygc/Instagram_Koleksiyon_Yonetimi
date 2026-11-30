@@ -9,6 +9,8 @@ from urllib.parse import urlsplit
 
 import requests
 
+from .errors import AppError
+
 logger = logging.getLogger(__name__)
 
 _USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
@@ -57,7 +59,7 @@ def media_files(media):
 
     # Bir sayfanın adresi eksikse gönderi yarım inip tamam sayılmasın.
     if not sources or not all(url for url, _, _ in sources):
-        raise RuntimeError("Bu gönderinin dosya adresi yok. Listeyi yenile (F5).")
+        raise AppError("Bu gönderinin dosya adresi yok. Listeyi yenile (F5).")
     return [(url, _file_name(media, suffix, url, extension))
             for url, suffix, extension in sources]
 
@@ -89,7 +91,7 @@ class DownloadService:
                 break
             try:
                 outcome = self.download(media, folder, should_cancel)
-            except (RuntimeError, requests.RequestException) as exc:
+            except (AppError, requests.RequestException) as exc:
                 logger.warning("Gönderi indirilemedi: %s", type(exc).__name__)
                 result["failed"] += 1
                 result["error"] = exc
@@ -110,7 +112,7 @@ class DownloadService:
         if os.path.isfile(target):
             return "exists"
         if urlsplit(url).scheme != "https":
-            raise RuntimeError(_FAILED)
+            raise AppError(_FAILED)
         try:
             with self._fetch(url, headers={"User-Agent": _USER_AGENT},
                              timeout=TIMEOUT, stream=True) as response:
@@ -120,21 +122,21 @@ class DownloadService:
         except (requests.ConnectionError, requests.Timeout):
             raise
         except requests.RequestException as exc:
-            raise RuntimeError(_FAILED) from exc
+            raise AppError(_FAILED) from exc
         except OSError as exc:
-            raise RuntimeError(_FOLDER) from exc
+            raise AppError(_FOLDER) from exc
 
     @staticmethod
     def _check(response):
         if response.status_code in (403, 410):
-            raise RuntimeError(_EXPIRED)
+            raise AppError(_EXPIRED)
         if response.status_code != 200:
-            raise RuntimeError(f"Dosya indirilemedi (sunucu kodu "
+            raise AppError(f"Dosya indirilemedi (sunucu kodu "
                                f"{response.status_code}). Tekrar dene.")
         content_type = response.headers.get("Content-Type", "").lower()
         if (urlsplit(response.url).scheme != "https"
                 or not content_type.startswith(("image/", "video/"))):
-            raise RuntimeError(_FAILED)
+            raise AppError(_FAILED)
 
     @staticmethod
     def _save(response, folder, target, should_cancel):
@@ -153,7 +155,7 @@ class DownloadService:
             expected = response.headers.get("Content-Length")
             compressed = response.headers.get("Content-Encoding")
             if not size or (expected and not compressed and int(expected) != size):
-                raise RuntimeError(_INCOMPLETE)
+                raise AppError(_INCOMPLETE)
             try:
                 os.rename(part, target)  # Windows'ta var olan hedefi ezmez
             except FileExistsError:
