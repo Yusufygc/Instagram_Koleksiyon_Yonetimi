@@ -28,43 +28,30 @@ Rectangle {
     signal invalidRegionSelected()
 
     readonly property alias currentIndex: carouselSwipe.currentIndex
-    readonly property alias pageCount: carouselSwipe.count
+    // currentIndex geçici olarak resources ile senkron olmayabilir (ör.
+    // showFor() sırasındaki ara adımlar); sınır dışı erişim olmasın.
+    readonly property var _slide: mediaType === 8 && resources.length > 0
+            ? resources[Math.max(0, Math.min(currentIndex, resources.length - 1))]
+            : null
 
     // OCR gibi "şu an ekranda görünen görsel" gerektiren işlemler için:
     // fotoğrafta doğrudan kendisi, carousel'de aktif slayt (video ise boş).
     readonly property string currentImageUrl: {
         if (mediaType === 1) return photoUrl
-        if (mediaType === 8 && resources.length > 0) {
-            // currentIndex geçici olarak resources ile senkron olmayabilir
-            // (örn. showFor() sırasındaki ara adımlar); sınır dışına taşmayı
-            // ve undefined erişimini önle.
-            var idx = Math.max(0, Math.min(currentIndex, resources.length - 1))
-            var item = resources[idx]
-            return (item && item.type !== "video") ? item.thumbnail : ""
-        }
-        return ""
+        return (_slide && _slide.type !== "video") ? _slide.thumbnail : ""
     }
 
     function _activeVideo() {
         if (mediaType === 2) return mainVideo
-        if (mediaType === 8 && resources.length > 0) {
-            var idx = Math.max(0, Math.min(currentIndex, resources.length - 1))
-            var item = resources[idx]
-            if (item && item.type === "video" && carouselSwipe.currentItem)
-                return carouselSwipe.currentItem.video
-        }
+        if (_slide && _slide.type === "video" && carouselSwipe.currentItem)
+            return carouselSwipe.currentItem.video
         return null
     }
 
     // Video OCR için: hangi video oynatılıyor ve hangi karede duruyor.
     readonly property string currentVideoUrl: {
         if (mediaType === 2) return videoUrl
-        if (mediaType === 8 && resources.length > 0) {
-            var idx = Math.max(0, Math.min(currentIndex, resources.length - 1))
-            var item = resources[idx]
-            return (item && item.type === "video") ? item.video : ""
-        }
-        return ""
+        return (_slide && _slide.type === "video") ? _slide.video : ""
     }
     readonly property real currentVideoPositionMs: {
         var v = _activeVideo()
@@ -269,12 +256,6 @@ Rectangle {
         fillMode: Image.PreserveAspectFit
         asynchronous: false
         z: 15
-
-        BusyIndicator {
-            anchors.centerIn: parent
-            running: parent.status === Image.Loading
-            visible: running
-        }
     }
 
     // --- OCR için bölge seçimi ---
@@ -313,7 +294,7 @@ Rectangle {
         visible: root.selectionMode && !selectionArea.dragging
         text: "Metni içeren alanı fare ile sürükleyerek seç"
         color: Theme.onDark
-        font.pixelSize: 13
+        font.pixelSize: Theme.fontSmall
         padding: 8
         background: Rectangle { color: Theme.overlayBg; radius: 6 }
         z: 20
