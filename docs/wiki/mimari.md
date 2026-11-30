@@ -24,7 +24,7 @@ Sistem birbirinden kesin sınırlarla ayrılmış üç temel katmandan meydana g
                             │ Bağımsız Python Çağrıları
 ┌───────────────────────────▼────────────────────────────┐
 │               Servis Katmanı (Domain & Business)       │
-│   - InstagramService + InstagramClient (instagrapi)    │
+│   - InstagramService (instagrapi)                      │
 │   - OcrService (Tesseract OCR & FFmpeg motoru)         │
 │   - DownloadService + DownloadFolderStore (indirme)    │
 │   - update_service (yeni sürüm, doğrulamalı indirme)   │
