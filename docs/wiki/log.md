@@ -4,6 +4,22 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-11-30] FIX | Gönderi kimliklerinin QML'de yuvarlanması
+- Belirti: indirme bitiyor ama düğme "İndiriliyor…" durumunda kalıyordu.
+- Neden: `instagrapi` gönderi kimliğini sayı olarak veriyor; QML 19 basamaklı sayıyı yuvarlıyor. İlk sürümlerden beri çıkarma ve ekleme de Instagram'a yanlış kimlik gönderiyordu.
+- Düzeltme: kimlik servisten metin olarak çıkıyor. Testler artık gerçek `instagrapi` ayrıştırıcısını kullanıyor.
+
+## [2026-11-30] FEAT | Gönderi indirme
+- Önizlemeden tek gönderi, seçim çubuğundan toplu indirme. Yeni servisler: `DownloadService`, `DownloadFolderStore`.
+- Karar: sabit indirme klasörü (İndirilenler içinde `Instagram`); her indirmede klasör sorulmaz. Arşiv amacı olmadığı için alt klasör ve bilgi dosyası yok.
+- Dar pencerede seçim çubuğundan "Vazgeç" kaldırıldı; önizlemede OCR alanı açıkken açıklama gizleniyor.
+- Gerçek hesapta henüz denenmedi.
+
+## [2026-11-30] SECURITY | Oturum dosyasının şifrelenmesi
+- `session.json` artık Windows DPAPI ile şifreli yazılıyor (`backend/dpapi.py`). Yeni bağımlılık yok.
+- Açılışta eski şifresiz oturum şifreleniyor ve uygulama klasöründeki eski kopya siliniyor.
+- Karar: DPAPI seçildi; saklanacak ayrı bir anahtar gerektirmiyor.
+
 ## [2026-11-30] DOCS | Wiki ve README güncellemesi
 - [[testler]] ve [[bilinen-sinirlar]] sayfaları eklendi.
 - README'de desteklenen Python aralığı, PyInstaller kurulumu, kullanım ve güvenlik bölümleri düzeltildi.
