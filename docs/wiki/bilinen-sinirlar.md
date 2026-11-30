@@ -5,11 +5,10 @@ Son güncelleme: 2026-11-30.
 ---
 
 ## 1. Kütüphane ve Python Sürümü
-* `instagrapi` 3.0.13 şifreli giriş anahtarını kaldırılmış bir adresten ister. `backend/instagram_client.py` içindeki `InstagramClient` bunu geçici olarak düzeltir.
-* Resmi düzeltme `instagrapi` 3.2.3'tedir. 3.2.0 ve sonrası Python 3.11+ ve Pillow 13+ ister; Python 3.10 için son sürüm 3.1.0'dır ve hatayı içerir.
-* Sabitlenen PySide6 6.7.2 Python 3.13 ve üstünü desteklemez.
-* **Yükseltme ertelendi.** Giriş yeniden bozulursa veya `.exe` dağıtılacaksa yapılmalıdır. Yükseltmede `InstagramClient` ve testi silinir. Pillow güvenlik düzeltmelerinin bu uygulamaya etkisi incelenmedi.
-* Python 3.10'un güvenlik desteği Ekim 2026'da sona erecek şekilde planlanmıştı.
+* Python 3.13.17, PySide6 6.12.0, `instagrapi` 3.2.24, Pillow 13.0.0 (2026-11-30'da 3.10.11 / 6.7.2 / 3.0.13 / 12.3.0'dan yükseltildi).
+* Yükseltmenin nedeni CI güvenlik taramasıdır: Pillow 12.3.0'da 42 kayıt vardı; düzeltilmiş sürüm Python 3.11+ istiyordu.
+* `instagrapi` 3.2.24 giriş anahtarını kendisi doğru adresten alıyor; geçici `InstagramClient` kaldırıldı. Yeni sürümle **gerçek hesapta giriş henüz denenmedi**.
+* PySide6 6.12 ekranları eski sürümle karşılaştırıldı (giriş, koleksiyonlar, gönderiler, önizleme): fark görülmedi.
 
 ---
 
@@ -39,9 +38,7 @@ Son güncelleme: 2026-11-30.
 
 ## 4. Dağıtım ve Güncelleme
 * Henüz yayın yok. GitHub derlemesinin onaylı exe özetini vermesi ve uygulama içi güncellemenin uçtan uca çalışması doğrulanmadı. CI'ın `test` işi GitHub'da geçti (2026-11-30).
-* **CI'ın `audit` işi başarısız (2026-11-30).** `pip-audit` iki pakette 44 kayıt bildirdi:
-  * `pillow` 12.3.0: düzeltme 13.0.0'da. Python 3.10 için son sürüm 12.3.0 ve `instagrapi` 3.0.13 `Pillow<13` istiyor; mevcut Python sürümünde yükseltilemez. Pillow metin tanımada (OCR) Instagram görsellerini ve video karelerini açar. Kayıtların bu kullanıma etkisi incelenmedi.
-  * `python-dotenv` 1.0.1: düzeltme 1.2.2'de ve Python 3.10 ile uyumlu; henüz yükseltilmedi. Uygulama yalnızca `load_dotenv` çağırır, o da yalnızca kaynaktan çalışırken.
+* CI'ın `audit` işi `pillow` 12.3.0 (42 kayıt) ve `python-dotenv` 1.0.1 (1 kayıt) yüzünden başarısızdı; iki paket de düzeltilmiş sürüme yükseltildi (bkz. bölüm 1).
 * Derleme makinesinde Akıllı Uygulama Denetimi kapalı; exe'nin SAC açık makinede açılacağı denenmedi.
 * Kurulu paketle gerçek hesapta giriş, video oynatma ve klasör penceresi denenmedi.
 * Eski yönetici kurulumundan geçiş denenmedi. Yeni sürüm "yalnızca benim için" kurulursa eski kurulum ayrı bir kalıntı olarak durur.
