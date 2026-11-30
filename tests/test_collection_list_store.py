@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from qt_app import app as _app
+from qt_app import app as _app  # noqa: F401 - Qt uygulamasini kurar
 
 from PySide6.QtCore import QSettings
 
