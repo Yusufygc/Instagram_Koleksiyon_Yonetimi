@@ -107,6 +107,43 @@ class LaunchTests(unittest.TestCase):
         self.assertIn("QtMultimedia yok", result.detail)
 
 
+class UpgradeTests(unittest.TestCase):
+    """Kurulum dosyası eski sürümün dosyalarını bırakırsa deneme başarısız olur."""
+
+    def trial(self, cleans):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        iss = Path(temp.name) / "a.iss"
+        iss.write_text("AppId={{1111}\n", encoding="utf-8")
+
+        def run(args, **kwargs):
+            folder = [a for a in args if a.startswith("/DIR=")]
+            if folder:
+                target = Path(folder[0][5:])
+                if cleans:
+                    for name in build_verify.STALE_FILES:
+                        (target / name).unlink(missing_ok=True)
+                for name in ("x.exe", "unins000.exe"):
+                    (target / name).write_bytes(b"x")
+            return mock.Mock(returncode=0)
+
+        with mock.patch("subprocess.run", run), \
+                mock.patch.dict(sys.modules, {"winreg": FakeWinreg()}), \
+                mock.patch.object(build_verify, "start_menu_dir_for",
+                                  return_value=Path(temp.name) / "menu"), \
+                mock.patch.object(build_verify, "launch_check",
+                                  return_value=build_verify.CheckResult(True, "")):
+            return build_verify.installer_check(Path("s.exe"), iss, "Ad", "x.exe")
+
+    def test_leftovers_fail_the_trial(self):
+        result = self.trial(cleans=False)
+        self.assertFalse(result.ok)
+        self.assertIn("kalıntı", result.detail)
+
+    def test_clean_upgrade_passes(self):
+        self.assertTrue(self.trial(cleans=True).ok)
+
+
 class RegistrationTests(unittest.TestCase):
     APP_ID = "{1111}"
 
