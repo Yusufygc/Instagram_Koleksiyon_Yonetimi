@@ -107,7 +107,7 @@ Büyük koleksiyonlarda gönderiler indikçe görünür. Liste tamamlanana kadar
 ## Kurulum ve Çalıştırma (Geliştirici)
 
 ### 1. Gereksinimler
-* Python 3.10 – 3.12 (yalnızca 3.10.11 ile denendi; sabitlenen PySide6 6.7.2, 3.13 ve üstünü desteklemez)
+* Python 3.13 (3.13.17 ile denendi; dağıtılan exe'nin özeti bu sürüme bağlıdır)
 * Windows 10 / 11
 * *(İsteğe bağlı)* Tesseract OCR ve FFmpeg (OCR ve video karesi yakalama özelliği için)
 
