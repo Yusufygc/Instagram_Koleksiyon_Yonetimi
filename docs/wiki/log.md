@@ -4,6 +4,10 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-12-01] LINT | Sayfa testlerinde sabit beklemeler kaldırıldı
+- Arka plan sonucunu bekleyen sabit süreler `settle()` ile değiştirildi; yalnızca test dosyası değişti.
+- Doğrulama: görev başına 0,8 sn gecikmeyle önce 31 test kırıldı, sonra 63/63 geçti. Tam paket 283 test; süre 148 sn'den 108 sn'ye indi.
+
 ## [2026-12-01] REVIEW | Denetim düzeltmeleri (Aşama A)
 - Bulgu 1-15, 19 ve 20 düzeltildi; ayrıntılı durum [[denetim-2026-12-01]] sayfasında. 16-18 bilerek sona bırakıldı.
 - Karar: lisans "tüm hakları saklı". `delay_range` yerine yalnızca yazma istekleri arasına bekleme eklendi (listeleme yavaşlamasın). ffmpeg yedek yolu kaldırıldı.
