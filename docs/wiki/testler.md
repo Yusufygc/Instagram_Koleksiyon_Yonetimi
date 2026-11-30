@@ -14,11 +14,13 @@ Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instag
 | :--- | :--- |
 | `test_instagram_service.py` | Silme güvenliği, ekleme hedef denetimi, art arda hata sınırı, sayfalama, iptal, oturum kullanımı |
 | `test_instagram_client.py` | Giriş anahtarının doğru adresten alınması ve hata halleri |
-| `test_session_store.py` | Oturumun yalnızca sahibine yüklenmesi |
+| `test_session_store.py` | Oturumun yalnızca sahibine yüklenmesi, şifreli yazılması, eski şifresiz dosyaların taşınması (gerçek DPAPI kullanır, yalnızca Windows) |
 | `test_collection_list_store.py` | Sabitleme ve gizleme listelerinin hesap başına saklanması |
+| `test_download_service.py` | Dosya adları, yarım dosya bırakmama, üzerine yazmama, hata mesajları (sahte `requests` yanıtı) |
+| `test_download_folder_store.py` | Varsayılan ve seçilen indirme klasörü |
 | `test_errors.py` | Kullanıcıya gösterilen hata mesajları |
 | `test_qml_bridge.py` | Sonuç teslimi, iptal, tek seferde tek yazma işlemi, özet mesajları |
-| `test_qml_pages.py` | Gerçek QML sayfaları: otomatik giriş, sayfalı yükleme, arama, sıralama, seçim, ekleme, sabitleme, gizleme |
+| `test_qml_pages.py` | Gerçek QML sayfaları: otomatik giriş, sayfalı yükleme, arama, sıralama, seçim, ekleme, sabitleme, gizleme, indirme, dar pencereye sığma |
 | `test_window_placement.py` | Pencerenin ekrana yerleştirilmesi |
 
 `qt_app.py` testlerin paylaştığı uygulama nesnesidir ve varsayılan olarak `offscreen` platformunu kullanır.
@@ -26,7 +28,10 @@ Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instag
 ---
 
 ## 2. Test Yazarken Dikkat Edilecekler
+* Sahte veriler gerçek türleri taklit etmelidir. Kimliği kısa metin veren sahte veri, uzun sayısal kimliklerin QML'de bozulmasını gizlemişti. Kimlik davranışı `BigIdClient` ile (gerçek `instagrapi` ayrıştırıcısı) sınanır.
 * `Backend` kurulurken sahte `credentials_store` ve `list_store` verilmelidir; aksi halde test gerçek kayıt defterine yazar.
+* `Backend` kurulurken sahte `folder_store` ve `download_service` de verilmelidir; aksi halde test ağa çıkar veya gerçek İndirilenler klasörüne yazar.
+* `openDownloadFolder` başarılı olursa gerçek Gezgin penceresi açar; testler yalnızca açılamayan bir yol kullanır.
 * `SessionStore` testleri geçici klasör kullanır.
 * QML sayfa testleri pencere açmadan çalışır; tuş testleri `QTest` ile yapılır.
 
