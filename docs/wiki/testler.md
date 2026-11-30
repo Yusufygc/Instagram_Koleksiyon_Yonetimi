@@ -13,7 +13,6 @@ Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instag
 | Dosya | Kapsam |
 | :--- | :--- |
 | `test_instagram_service.py` | Silme güvenliği, ekleme hedef denetimi, art arda hata sınırı, sayfalama, iptal, oturum kullanımı |
-| `test_instagram_client.py` | Giriş anahtarının doğru adresten alınması ve hata halleri |
 | `test_session_store.py` | Oturumun yalnızca sahibine yüklenmesi, şifreli yazılması, eski şifresiz dosyaların taşınması (gerçek DPAPI kullanır, yalnızca Windows) |
 | `test_collection_list_store.py` | Sabitleme ve gizleme listelerinin hesap başına saklanması |
 | `test_download_service.py` | Dosya adları, yarım dosya bırakmama, üzerine yazmama, hata mesajları (sahte `requests` yanıtı) |
