@@ -14,11 +14,11 @@ Instagram web arayüzü ve mobil uygulaması, binlerce kaydedilmiş gönderi ara
 
 * **Güvenli Kimlik ve Oturum Yönetimi:**
   * Parolalar düz metin olarak saklanmaz; Windows Credential Locker (**Keyring**) sistemiyle şifrelenir.
-  * Oturum bilgileri (`session.json`) yerel olarak izinleri kısıtlanmış şekilde saklanır; her açılışta tekrar şifre sormadan oturumu devam ettirir.
+  * Oturum bilgileri (`session.json`) `%LOCALAPPDATA%` altında saklanır; aynı kullanıcı adıyla girişte, geçerli olduğu sürece oturumu devam ettirir.
 * **Evrensel Medya Görüntüleyici (`MediaViewer`):**
   * **Fotoğraflar:** Orijinal çözünürlük ve oranda kristal netliğinde gösterim.
   * **Videolar:** Dahili oynat/duraklat kontrolleri ile akıcı video önizlemesi.
-  * **Carousel (Çoklu Slayt):** Fotoğraf ve videolar arasında hover okları ve sayfa göstergesiyle kolay geçiş.
+  * **Carousel (Çoklu Slayt):** Fotoğraf ve videolar arasında hover okları, ok tuşları ve sayfa göstergesiyle kolay geçiş.
 * **Gelişmiş OCR (Optik Karakter Tanıma):**
   * **Otomatik Tarama:** Görselin veya videonun geçerli karesindeki tüm metinleri tek tıkla tanır.
   * **Alan Seçerek Tarama:** Görsel/video üzerinde fare ile serbest alan seçimi; letterbox (siyah boşluk) paylarını matematiksel olarak ayıklayan akıllı kesişim geometrisi.
@@ -26,11 +26,55 @@ Instagram web arayüzü ve mobil uygulaması, binlerce kaydedilmiş gönderi ara
   * **Çoklu Dil Desteği:** Türkçe ve İngilizce (`tur+eng`) karakter desteği.
 * **Modern ve Minimal Arayüz:**
   * Windows 11 / Material Design ilkelerine uygun merkezi tasarım tokenları (`Theme.qml`).
-  * Gönderi çıkarma ve koleksiyon silme işlemleri için kompakt, şık onay pencereleri.
+  * Gönderi çıkarma ve koleksiyon silme işlemleri için onay, ilerleme, iptal ve sonuç özeti.
+  * Klavyeyle kullanım ve görünür odak göstergesi.
+* **Koleksiyon Yönetimi:**
+  * Kapak görselli koleksiyon gridi, sık kullanılan koleksiyonları başa sabitleme.
+  * Koleksiyonları ekrandan gizleme (görünüm gizlemesidir; PIN veya şifreleme içermez). Gizli koleksiyon varken "Tüm gönderiler" de saklanır.
+  * Koleksiyon adında, gönderi açıklamasında ve hesap adında arama; paylaşım tarihine göre sıralama.
+  * Birden çok gönderiyi seçip başka koleksiyona ekleme veya tek onayla kaydedilenlerden çıkarma.
+  * Büyük koleksiyonlarda gönderiler indikçe gösterilir.
+  * "Beni hatırla" açıkken açılışta otomatik giriş.
   * Tüm ağ ve görüntü işlemlerini ana arayüzü kilitlemeden yürüten `QThreadPool` arka plan mimarisi.
 * **Bağımsız Kurulum Sihirbazı:**
   * Inno Setup ile hazırlanan Türkçe kurulum sihirbazı.
   * İsteğe bağlı olarak Tesseract OCR ve FFmpeg bileşenlerini `winget` üzerinden otomatik kurabilme yeteneği.
+
+---
+
+## Kullanım
+
+| İş | Nasıl |
+| :--- | :--- |
+| Otomatik giriş | "Beni hatırla" işaretliyse sonraki açılışta giriş kendiliğinden denenir. |
+| Koleksiyon sabitleme | Karttaki iğne düğmesi veya `P`. |
+| Koleksiyon gizleme | Kapağın üstündeki göz düğmesi veya `H`. Gizlileri göstermek için üst çubuktaki göz düğmesi veya `Ctrl+H`. |
+| Koleksiyon silme | Karttaki çöp kutusu veya `Delete`. **İçindeki gönderiler kaydedilenlerden de çıkarılır; geri alınamaz.** |
+| Toplu seçim | Koleksiyonu aç, "Seç" veya `Ctrl+A`. |
+| Koleksiyona ekleme | Gönderileri seç, "Koleksiyona ekle". Gönderiler eski koleksiyonlarında da kalır. |
+| Kaydedilenlerden çıkarma | Seçim çubuğunda veya önizlemede "Çıkar". Geri alınamaz. |
+| Arama ve sıralama | `Ctrl+F`. Açıklama ve hesap adında arar; tarih sıralaması paylaşım tarihine göredir. |
+| Yenileme, geri | `F5`, `Alt+Sol`. |
+
+Büyük koleksiyonlarda gönderiler indikçe görünür. Liste tamamlanana kadar seçme, çıkarma ve sıralama kapalıdır.
+
+---
+
+## Bilinmesi Gerekenler
+
+* Toplu ekleme ve çıkarma Instagram'ın hız sınırına takılabilir. Yeni bir işlemi önce önemsiz bir test koleksiyonunda deneyin.
+* Gizleme, uygulamayı kullanan birine karşı koruma sağlamaz. Aynı hesaba e-posta ile girerseniz gizlediğiniz koleksiyonlar görünür.
+* İki adımlı doğrulama kodu girişi desteklenmiyor.
+* Medya indirme henüz yok.
+* Ayrıntılar: [Bilinen Sınırlar](docs/wiki/bilinen-sinirlar.md).
+
+---
+
+## Sorun Giderme
+
+* **Instagram doğrulama istiyor:** Girişi telefon uygulamasından veya tarayıcıdan onaylayıp tekrar deneyin.
+* **Giriş art arda hata veriyor:** Denemeye devam etmeyin; bir süre bekleyin.
+* **OCR çalışmıyor:** Tesseract OCR'ın, video taraması için ayrıca FFmpeg'in kurulu olduğunu kontrol edin.
 
 ---
 
@@ -51,7 +95,7 @@ Instagram web arayüzü ve mobil uygulaması, binlerce kaydedilmiş gönderi ara
 ## Kurulum ve Çalıştırma (Geliştirici)
 
 ### 1. Gereksinimler
-* Python 3.10 veya üzeri
+* Python 3.10 – 3.12 (yalnızca 3.10.11 ile denendi; sabitlenen PySide6 6.7.2, 3.13 ve üstünü desteklemez)
 * Windows 10 / 11
 * *(İsteğe bağlı)* Tesseract OCR ve FFmpeg (OCR ve video karesi yakalama özelliği için)
 
@@ -76,6 +120,12 @@ copy .env.example .env
 python main.py
 ```
 
+### 3. Testler
+
+```powershell
+.\venv\Scripts\python.exe -m unittest discover tests
+```
+
 ---
 
 ## Dağıtım ve Kurulum Dosyası Oluşturma
@@ -84,6 +134,7 @@ Uygulamayı bağımsız bir masaüstü yazılımı olarak derlemek için iki ad�
 
 1. **PyInstaller ile Derleme:**
    ```powershell
+   .\venv\Scripts\python.exe -m pip install pyinstaller==6.22.3
    .\build_exe.bat
    ```
    *Çıktı:* `dist\InstagramKoleksiyonYoneticisi\InstagramKoleksiyonYoneticisi.exe`
@@ -106,6 +157,8 @@ Projenin tüm mimari kararları, servis detayları, OCR boru hattı ve geliştir
 * **[Arayüz Katmanı](docs/wiki/arayuz-katmani.md):** QML bileşenleri ve Theme sistemi.
 * **[OCR ve Medya Boru Hattı](docs/wiki/ocr-ve-medya.md):** Kesişim matematiği ve kare yakalama akışı.
 * **[Derleme ve Dağıtım](docs/wiki/build-ve-dagitim.md):** PyInstaller ve Inno Setup yönergeleri.
+* **[Testler ve Doğrulama](docs/wiki/testler.md):** Test kapsamı ve elle deneme notları.
+* **[Bilinen Sınırlar](docs/wiki/bilinen-sinirlar.md):** Sürüm kısıtları, gizlilik sınırları ve açık işler.
 * **[Geliştirme ve Commit Kuralları](docs/wiki/rules.md):** Kodlama ve Git commit standartları.
 * **[Değişiklik Kayıt Defteri (Log)](docs/wiki/log.md):** Kronolojik işlem kaydı.
 
@@ -115,7 +168,9 @@ Projenin tüm mimari kararları, servis detayları, OCR boru hattı ve geliştir
 
 * Uygulama tamamen istemci taraflı (client-side) çalışır.
 * Kullanıcı adı, şifre ve oturum bilgileri **kesinlikle** geliştiriciye veya herhangi bir üçüncü taraf sunucuya iletilmez; yalnızca doğrudan Instagram resmi sunucularıyla güvenli HTTPS protokolü üzerinden haberleşir.
-* Parolalar diske açık metin olarak kaydedilmez; Windows Credential Locker üzerinde şifreli olarak barındırılır.
+* "Beni hatırla" ile kaydedilen parola Windows Credential Locker'da şifreli tutulur.
+* `session.json` oturum bilgisini şifrelenmeden tutar; bu dosyayı paylaşmayın. "Çıkış yap" dosyayı ve kayıtlı giriş bilgisini siler.
+* `.env` dosyasına yazılan test parolası düz metindir. Bu dosya `.gitignore` kapsamındadır.
 
 ---
 
