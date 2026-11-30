@@ -110,9 +110,6 @@ class FakeCredentials:
 
 
 class FakeOcr:
-    def is_available(self):
-        return True
-
     def extract_text(self, *args):
         return "metin"
 

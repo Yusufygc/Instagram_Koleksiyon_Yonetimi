@@ -34,13 +34,6 @@ _EXPIRED = "Oturumun süresi dolmuş. Şifreni girerek yeniden bağlan."
 _UNCERTAIN = (requests.ConnectionError, requests.Timeout, ig.ClientConnectionError)
 _MAYBE_APPLIED = "Son istek Instagram'da uygulanmış olabilir. Listeyi yenile (F5)."
 
-_TESSERACT_MISSING = (
-    "Tesseract OCR bulunamadı. Kurulu olduğundan ve PATH'te olduğundan emin ol."
-)
-_FFMPEG_MISSING = (
-    "ffmpeg bulunamadı. Videodan kare yakalamak için ffmpeg kurulu olmalı."
-)
-
 
 def _problem_parts(result, counts):
     """Yarım kalan toplu işlem için ortak açıklama cümleleri."""
@@ -563,9 +556,6 @@ class Backend(QObject):
         if not image_url:
             self.ocrFailed.emit(request_id, "Metin tanınacak bir görsel yok.")
             return
-        if not self._ocr.is_available():
-            self.ocrFailed.emit(request_id, _TESSERACT_MISSING)
-            return
 
         def do():
             text = self._ocr.extract_text(image_url, x, y, w, h)
@@ -579,12 +569,6 @@ class Backend(QObject):
         """video_url'deki o anki (duraklatılmış) karenin tamamından metin okur."""
         if not video_url:
             self.ocrFailed.emit(request_id, "Metin tanınacak bir video yok.")
-            return
-        if not self._ocr.is_available():
-            self.ocrFailed.emit(request_id, _TESSERACT_MISSING)
-            return
-        if not self._ocr.is_video_capture_available():
-            self.ocrFailed.emit(request_id, _FFMPEG_MISSING)
             return
 
         def do():
@@ -601,9 +585,6 @@ class Backend(QObject):
         sinyaliyle dosya yolu döner). OCR'ın kendisini tetiklemez."""
         if not video_url:
             self.ocrFailed.emit(request_id, "Kare yakalanacak bir video yok.")
-            return
-        if not self._ocr.is_video_capture_available():
-            self.ocrFailed.emit(request_id, _FFMPEG_MISSING)
             return
 
         def do():
