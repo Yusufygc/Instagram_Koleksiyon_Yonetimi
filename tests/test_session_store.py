@@ -52,7 +52,8 @@ class SessionStoreTests(unittest.TestCase):
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
-        self.path = os.path.join(self.data_dir, "session.json")
+        # Tek hesaplı sürümlerin dosyası; artık yalnızca taşınır.
+        self.single = os.path.join(self.data_dir, "session.json")
         self.legacy = os.path.join(self.app_dir, "session.json")
 
     def applied(self, store, username):
@@ -65,14 +66,20 @@ class SessionStoreTests(unittest.TestCase):
         self.assertNotIn(TOKEN.encode(), content)
         self.assertNotIn(b"ayse", content)
 
+    def saved(self, username):
+        store = SessionStore()
+        store.save_from(FakeClient(), username)
+        return store, store.path_for(username)
+
     def test_saved_session_is_not_readable_as_text(self):
-        SessionStore().save_from(FakeClient(), "Ayse")
-        self.assert_encrypted(self.path)
+        _, path = self.saved("Ayse")
+        self.assert_encrypted(path)
+        self.assertNotIn("ayse", os.path.basename(path).lower())
 
     def test_saved_session_is_restored_with_its_settings(self):
-        SessionStore().save_from(FakeClient(), "Ayse")
+        self.saved("Ayse")
         client = FakeClient()
-        SessionStore().apply_to(client, "ayse")
+        self.assertTrue(SessionStore().apply_to(client, "ayse"))
         self.assertEqual(client.loaded[0]["authorization_data"], {"sessionid": TOKEN})
         self.assertTrue(client.override_app_version)
 
@@ -84,44 +91,71 @@ class SessionStoreTests(unittest.TestCase):
         self.assertEqual(second.uuid, first.uuid)
         self.assertEqual(second.android_device_id, first.android_device_id)
 
-    def test_session_is_applied_only_to_its_owner(self):
+    def test_accounts_keep_separate_sessions(self):
         store = SessionStore()
-        store.save_from(FakeClient(), "Ayse")
+        first, second = InstagramClient(), InstagramClient()
+        store.save_from(first, "ayse")
+        store.save_from(second, "a.b+c@ornek.com")
+        for username, original in (("ayse", first), ("A.B+C@ornek.com", second)):
+            loaded = InstagramClient()
+            self.assertTrue(store.apply_to(loaded, username))
+            self.assertEqual(loaded.uuid, original.uuid)
+
+    def test_clearing_one_account_keeps_the_other(self):
+        store, _ = self.saved("ayse")
+        store.save_from(FakeClient(), "mehmet")
+        store.clear("ayse")
+        self.assertFalse(store.has("ayse"))
+        self.assertTrue(store.has("mehmet"))
+
+    def test_session_is_applied_only_to_its_owner(self):
+        store, _ = self.saved("Ayse")
         self.assertTrue(self.applied(store, " ayse "))
         self.assertFalse(self.applied(store, "mehmet"))
 
-    def test_session_without_owner_is_not_applied(self):
-        write_plaintext(self.path, owner=None)
-        self.assertFalse(self.applied(SessionStore(), "ayse"))
+    def test_session_copied_to_another_account_is_not_applied(self):
+        store, path = self.saved("ayse")
+        os.replace(path, store.path_for("mehmet"))
+        self.assertFalse(self.applied(store, "mehmet"))
 
     def test_unreadable_session_is_not_applied(self):
-        store = SessionStore()
-        store.save_from(FakeClient(), "ayse")
-        damaged = read_bytes(self.path)[:-8]
+        store, path = self.saved("ayse")
+        damaged = read_bytes(path)[:-8]
         for content in (b"{bozuk", b"rastgele", damaged):
-            with open(self.path, "wb") as file:
+            with open(path, "wb") as file:
                 file.write(content)
             with self.assertLogs("backend.session_store", "WARNING"):
                 self.assertFalse(self.applied(store, "ayse"))
 
-    def test_plaintext_session_is_encrypted_at_startup(self):
-        write_plaintext(self.path)
-        store = SessionStore()
-        self.assert_encrypted(self.path)
+    def assert_moved_to_account(self, store, source):
+        self.assertFalse(os.path.exists(source))
+        self.assert_encrypted(store.path_for("ayse"))
         self.assertTrue(self.applied(store, "ayse"))
+        self.assertEqual(store.migrated_owner, "ayse")
+
+    def test_single_account_session_moves_to_its_account(self):
+        write_plaintext(self.single)
+        self.assert_moved_to_account(SessionStore(), self.single)
 
     def test_legacy_session_is_moved_and_encrypted(self):
         write_plaintext(self.legacy)
-        store = SessionStore()
-        self.assertFalse(os.path.exists(self.legacy))
-        self.assert_encrypted(self.path)
-        self.assertTrue(self.applied(store, "ayse"))
+        self.assert_moved_to_account(SessionStore(), self.legacy)
+        self.assertFalse(os.path.exists(self.single))
 
-    def test_stale_legacy_copy_is_removed_and_current_session_kept(self):
-        SessionStore().save_from(FakeClient(), "ayse")
+    def test_session_without_owner_is_removed(self):
+        write_plaintext(self.single, owner=None)
+        store = SessionStore()
+        self.assertFalse(os.path.exists(self.single))
+        self.assertIsNone(store.migrated_owner)
+        self.assertFalse(self.applied(store, "ayse"))
+
+    def test_stale_legacy_copy_does_not_come_back_as_an_account(self):
+        self.saved("ayse")
         write_plaintext(self.legacy, owner="mehmet")
         store = SessionStore()
         self.assertFalse(os.path.exists(self.legacy))
+        self.assertFalse(store.has("mehmet"))
+        self.assertIsNone(store.migrated_owner)
         self.assertTrue(self.applied(store, "ayse"))
 
     def test_plaintext_is_kept_when_encryption_fails(self):
@@ -131,21 +165,19 @@ class SessionStoreTests(unittest.TestCase):
             with self.assertLogs("backend.session_store", "WARNING"):
                 SessionStore()
         self.assertEqual(read_bytes(self.legacy), before)
-        self.assertFalse(os.path.exists(self.path))
+        self.assertFalse(os.path.exists(self.single))
 
     def test_session_is_kept_when_app_and_data_folder_are_the_same(self):
-        write_plaintext(self.path)
+        write_plaintext(self.single)
         with mock.patch("sys.argv", [os.path.join(self.data_dir, "main.py")]):
             store = SessionStore()
-        self.assert_encrypted(self.path)
-        self.assertTrue(self.applied(store, "ayse"))
+        self.assert_moved_to_account(store, self.single)
 
-    def test_clear_removes_current_and_legacy_files(self):
-        store = SessionStore()
-        store.save_from(FakeClient(), "ayse")
+    def test_clear_removes_account_and_old_files(self):
+        store, path = self.saved("ayse")
         write_plaintext(self.legacy)
-        store.clear()
-        self.assertFalse(os.path.exists(self.path))
+        store.clear("ayse")
+        self.assertFalse(os.path.exists(path))
         self.assertFalse(os.path.exists(self.legacy))
 
 
