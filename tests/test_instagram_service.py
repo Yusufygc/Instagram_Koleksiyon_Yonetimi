@@ -5,9 +5,10 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest import mock
 
+from instagrapi import exceptions as ig
 from instagrapi.extractors import extract_media_v1
 
-from backend.instagram_service import InstagramService
+from backend.instagram_service import InstagramService, SessionExpired
 from backend.qml_bridge import removal_summary
 
 
@@ -297,10 +298,91 @@ class SessionUseTests(unittest.TestCase):
         store = mock.Mock()
         service = InstagramService(session_store=store)
         service._client = mock.Mock()
+        service._account = "ayse"
         service._client.logout.side_effect = RuntimeError("ağ yok")
         with self.assertLogs("backend.instagram_service", "WARNING"):
             service.logout()
-        store.clear.assert_called_once_with()
+        store.clear.assert_called_once_with("ayse")
+
+
+class AccountSwitchTests(unittest.TestCase):
+    """Şifresiz geçiş kayıtlı oturumla yapılır; başarısızlık mevcut hesabı
+    bozmaz."""
+
+    def setUp(self):
+        self.store = mock.Mock()
+        self.store.apply_to.return_value = True
+        self.service = InstagramService(session_store=self.store)
+        self.old = mock.Mock(name="eski")
+        self.service._client = self.old
+        self.service._account = "ayse"
+        patcher = mock.patch("backend.instagram_service.InstagramClient")
+        self.client = patcher.start().return_value
+        self.client.user_id = 5
+        self.addCleanup(patcher.stop)
+
+    def assert_still_on_old_account(self):
+        self.assertIs(self.service._client, self.old)
+        self.assertEqual(self.service._account, "ayse")
+        self.store.save_from.assert_not_called()
+
+    def test_resume_checks_the_session_and_sends_no_password(self):
+        self.service.resume("mehmet")
+        self.client.account_info.assert_called_once_with()
+        self.client.login.assert_not_called()
+        self.old.logout.assert_not_called()
+        self.assertIs(self.service._client, self.client)
+        self.assertEqual(self.service._account, "mehmet")
+        self.store.save_from.assert_called_once_with(self.client, "mehmet")
+
+    def test_missing_session_is_expired(self):
+        self.store.apply_to.return_value = False
+        with self.assertRaises(SessionExpired):
+            self.service.resume("mehmet")
+        self.client.account_info.assert_not_called()
+        self.assert_still_on_old_account()
+
+    def test_rejected_session_is_expired(self):
+        self.client.account_info.side_effect = ig.LoginRequired()
+        with self.assertRaises(SessionExpired):
+            self.service.resume("mehmet")
+        self.assert_still_on_old_account()
+
+    def test_network_error_is_not_reported_as_expired(self):
+        self.client.account_info.side_effect = ig.ClientConnectionError("ağ yok")
+        with self.assertRaises(ig.ClientConnectionError):
+            self.service.resume("mehmet")
+        self.assert_still_on_old_account()
+
+    def test_failed_login_keeps_the_current_account(self):
+        self.client.login.side_effect = ig.BadPassword("x")
+        with self.assertRaises(ig.BadPassword):
+            self.service.login("mehmet", "yanlis")
+        self.assert_still_on_old_account()
+
+    def test_switch_forgets_the_old_collection_types(self):
+        self.service._collection_types = {"10": "MEDIA"}
+        self.service.resume("mehmet")
+        self.assertFalse(self.service._is_user_collection("10"))
+
+    def test_listing_started_before_a_switch_stays_on_its_account(self):
+        pages = [{"items": [{"collection_id": 10, "collection_type": "MEDIA"}],
+                  "more_available": True, "next_max_id": "2"},
+                 {"items": [{"collection_id": 11, "collection_type": "MEDIA"}]}]
+
+        def request(*args, **kwargs):
+            page = pages.pop(0)
+            if pages:  # ilk sayfa gelirken hesap değişir
+                threading.Thread(target=self.service.resume,
+                                 args=("mehmet",)).start()
+                time.sleep(0.1)
+            return page
+
+        self.old.private_request.side_effect = request
+        items = self.service.collections()
+        self.assertEqual([c["id"] for c in items], ["10", "11"])
+        self.client.private_request.assert_not_called()
+        self.assertEqual(self.service._collection_types, {})
 
 
 if __name__ == "__main__":
