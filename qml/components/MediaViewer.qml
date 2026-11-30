@@ -71,6 +71,50 @@ Rectangle {
         return v ? v.position : 0
     }
 
+    // Klavye: ←/→ slayt değiştirir, Boşluk videoyu oynatır, Esc seçimi iptal eder
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Pane
+    Accessible.name: "Medya görüntüleyici. Slaytlar için sol ve sağ ok, video için boşluk tuşu."
+    Keys.onLeftPressed: if (mediaType === 8) carouselSwipe.decrementCurrentIndex()
+    Keys.onRightPressed: if (mediaType === 8) carouselSwipe.incrementCurrentIndex()
+    Keys.onSpacePressed: togglePlayback()
+    Keys.onEscapePressed: function(event) {
+        if (selectionMode) selectionMode = false
+        else event.accepted = false
+    }
+
+    function togglePlayback() {
+        var v = _activeVideo()
+        if (!v) return
+        if (v.playbackState === MediaPlayer.PlayingState) v.pause()
+        else v.play()
+    }
+
+    component PlayOverlay: Rectangle {
+        width: 64
+        height: 64
+        radius: 32
+        color: Theme.overlayBg
+
+        Image {
+            anchors.centerIn: parent
+            source: Theme.icon("play-light")
+            sourceSize: Qt.size(32, 32)
+        }
+    }
+
+    component SlideButton: IconButton {
+        icon.color: Theme.onDark
+        // Odak görüntüleyicide kalsın ki ok tuşları çalışmaya devam etsin
+        focusPolicy: Qt.NoFocus
+        background: Rectangle {
+            implicitWidth: 40
+            implicitHeight: 40
+            radius: 20
+            color: Theme.overlayBg
+        }
+    }
+
     function pauseActiveVideo() {
         var v = _activeVideo()
         if (v) v.pause()
@@ -107,7 +151,7 @@ Rectangle {
         Label {
             anchors.centerIn: parent
             text: "Görsel yüklenemedi"
-            color: "#B0B0B8"
+            color: Theme.onDarkMuted
             visible: parent.status === Image.Error || root.photoUrl.length === 0
         }
     }
@@ -125,11 +169,8 @@ Rectangle {
                        ? mainVideo.pause() : mainVideo.play()
         }
 
-        Label {
+        PlayOverlay {
             anchors.centerIn: parent
-            text: "▶"
-            font.pixelSize: 48
-            color: "white"
             visible: mainVideo.playbackState !== MediaPlayer.PlayingState
         }
     }
@@ -176,11 +217,8 @@ Rectangle {
                                    ? slideVideo.pause() : slideVideo.play()
                     }
 
-                    Label {
+                    PlayOverlay {
                         anchors.centerIn: parent
-                        text: "▶"
-                        font.pixelSize: 40
-                        color: "white"
                         visible: slideVideo.playbackState !== MediaPlayer.PlayingState
                     }
                 }
@@ -199,25 +237,25 @@ Rectangle {
 
     // --- Carousel geçiş (slider) okları: sadece hover'da görünür,
     // gönderi içeriğinin üzerini kapatmaz ---
-    RoundButton {
+    SlideButton {
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
         anchors.leftMargin: 8
-        opacity: 0.75
-        text: "‹"
-        font.pixelSize: 20
-        visible: root.mediaType === 8 && carouselSwipe.count > 1 && carouselSwipe.currentIndex > 0 && hoverHandler.hovered
+        iconName: "chevron-left"
+        label: "Önceki slayt"
+        visible: root.mediaType === 8 && carouselSwipe.currentIndex > 0
+                 && (hoverHandler.hovered || root.activeFocus)
         onClicked: carouselSwipe.decrementCurrentIndex()
     }
 
-    RoundButton {
+    SlideButton {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         anchors.rightMargin: 8
-        opacity: 0.75
-        text: "›"
-        font.pixelSize: 20
-        visible: root.mediaType === 8 && carouselSwipe.count > 1 && carouselSwipe.currentIndex < carouselSwipe.count - 1 && hoverHandler.hovered
+        iconName: "chevron-right"
+        label: "Sonraki slayt"
+        visible: root.mediaType === 8 && carouselSwipe.currentIndex < carouselSwipe.count - 1
+                 && (hoverHandler.hovered || root.activeFocus)
         onClicked: carouselSwipe.incrementCurrentIndex()
     }
 
@@ -273,11 +311,11 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.topMargin: 12
         visible: root.selectionMode && !selectionArea.dragging
-        text: "Metni içeren alanı fare ile sürükleyerek seçin"
-        color: "white"
+        text: "Metni içeren alanı fare ile sürükleyerek seç"
+        color: Theme.onDark
         font.pixelSize: 13
         padding: 8
-        background: Rectangle { color: "#00000099"; radius: 6 }
+        background: Rectangle { color: Theme.overlayBg; radius: 6 }
         z: 20
     }
 
@@ -379,9 +417,20 @@ Rectangle {
     Rectangle {
         id: selectionRect
         visible: selectionArea.dragging
-        color: "#332196F3"
-        border.color: "#2196F3"
+        color: Theme.selectionFill
+        border.color: Theme.selectionBorder
         border.width: 2
         z: 21
+    }
+
+    // Klavye odağı görünür olsun
+    Rectangle {
+        anchors.fill: parent
+        visible: root.activeFocus
+        color: "transparent"
+        border.color: Theme.selectionBorder
+        border.width: 3
+        radius: root.radius
+        z: 30
     }
 }
