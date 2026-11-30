@@ -16,7 +16,7 @@ os.environ["QT_LOGGING_RULES"] = (
 os.environ["QML_DISABLE_DISK_CACHE"] = "1"
 
 from dotenv import load_dotenv
-from PySide6.QtCore import QLoggingCategory, QTimer, QUrl
+from PySide6.QtCore import QTimer, QUrl
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -74,12 +74,6 @@ def main():
     if not getattr(sys, "frozen", False) and not is_isolated():
         load_dotenv()  # INSTAGRAM_USERNAME / INSTAGRAM_PASSWORD
 
-    QLoggingCategory.setFilterRules(
-        "qt.multimedia*=false\n"
-        "qt.multimedia.ffmpeg*=false\n"
-        "qt.multimedia.warning=false\n"
-        "qt.multimedia.ffmpeg.warning=false"
-    )
     # Sayfalar ayrı QML dosyalarında; stil motor yüklenmeden önce açıkça
     # ayarlanmazsa her dosya varsayılan (Basic) stile düşer.
     QQuickStyle.setStyle("Material")
