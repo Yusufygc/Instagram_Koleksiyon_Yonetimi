@@ -14,6 +14,7 @@ venv\Scripts\pyinstaller.exe main.py ^
   --hidden-import PySide6.QtQuickControls2 ^
   --hidden-import PySide6.QtMultimedia ^
   --hidden-import PySide6.QtNetwork ^
+  --hidden-import PySide6.QtSvg ^
   --hidden-import keyring.backends.Windows ^
   --noconfirm
 
