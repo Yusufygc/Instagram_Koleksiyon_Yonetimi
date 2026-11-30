@@ -38,7 +38,10 @@ Son güncelleme: 2026-11-30.
 ---
 
 ## 4. Dağıtım ve Güncelleme
-* Henüz yayın yok. GitHub derlemesinin onaylı exe özetini vermesi, CI testlerinin GitHub'da geçmesi ve uygulama içi güncellemenin uçtan uca çalışması doğrulanmadı.
+* Henüz yayın yok. GitHub derlemesinin onaylı exe özetini vermesi ve uygulama içi güncellemenin uçtan uca çalışması doğrulanmadı. CI'ın `test` işi GitHub'da geçti (2026-11-30).
+* **CI'ın `audit` işi başarısız (2026-11-30).** `pip-audit` iki pakette 44 kayıt bildirdi:
+  * `pillow` 12.3.0: düzeltme 13.0.0'da. Python 3.10 için son sürüm 12.3.0 ve `instagrapi` 3.0.13 `Pillow<13` istiyor; mevcut Python sürümünde yükseltilemez. Pillow metin tanımada (OCR) Instagram görsellerini ve video karelerini açar. Kayıtların bu kullanıma etkisi incelenmedi.
+  * `python-dotenv` 1.0.1: düzeltme 1.2.2'de ve Python 3.10 ile uyumlu; henüz yükseltilmedi. Uygulama yalnızca `load_dotenv` çağırır, o da yalnızca kaynaktan çalışırken.
 * Derleme makinesinde Akıllı Uygulama Denetimi kapalı; exe'nin SAC açık makinede açılacağı denenmedi.
 * Kurulu paketle gerçek hesapta giriş, video oynatma ve klasör penceresi denenmedi.
 * Eski yönetici kurulumundan geçiş denenmedi. Yeni sürüm "yalnızca benim için" kurulursa eski kurulum ayrı bir kalıntı olarak durur.
