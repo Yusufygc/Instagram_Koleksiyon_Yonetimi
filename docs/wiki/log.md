@@ -4,6 +4,14 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-11-30] CHORE | Python 3.13 ve bağımlılık yükseltmesi
+- CI güvenlik taraması Pillow 12.3.0 ve python-dotenv 1.0.1 yüzünden başarısızdı. Taramayı gevşetmek yerine paketler düzeltilmiş sürümlere yükseltildi.
+- Python 3.10.11 → 3.13.17, PySide6 6.7.2 → 6.12.0, `instagrapi` 3.0.13 → 3.2.24, Pillow → 13.0.0, python-dotenv → 1.2.4. Geçişli sürümler kilit dosyasında yenilendi.
+- Karar: Python 3.12 yerine 3.13 seçildi; 3.12 için artık Windows kurulum dosyası çıkmıyor.
+- Geçici `InstagramClient` silindi; `instagrapi` aynı düzeltmeyi kendisi içeriyor.
+- Exe özeti bilerek yenilendi. Yeni exe bu makinede açıldı; öz sınama ve kurulum denemeleri geçti. CI eylemleri Node 24 sürümlerine (`checkout@v7`, `setup-python@v7`) alındı.
+- Gerçek hesapta giriş yeni sürümle denenmedi.
+
 ## [2026-11-30] CHORE | İlk GitHub CI çalışması
 - `test` işinde tek hata: bir test dosyayı kodlama belirtmeden açıyordu; `cp1252` makinede Türkçe harf yazılamadı. Uygulama kodunda aynı hata yok. Düzeltme sonrası `test` geçti.
 - İkinci hata zamanlamaydı: sayfa testleri koleksiyon listesinin 600 ms içinde geldiğini varsayıyordu. Liste geciktirilerek yerelde tekrarlandı; girişten sonra artık liste gelene kadar bekleniyor. Testlerdeki diğer sabit beklemeler duruyor.
