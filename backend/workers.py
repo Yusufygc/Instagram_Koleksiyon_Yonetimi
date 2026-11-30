@@ -1,26 +1,30 @@
-from PySide6.QtCore import QObject, QRunnable, Signal
+import logging
 
+from PySide6.QtCore import QRunnable
 
-class WorkerSignals(QObject):
-    """Arka plan görevi sinyal taşıyıcısı"""
-    finished = Signal(object)
-    error = Signal(str)
+logger = logging.getLogger(__name__)
 
 
 class Worker(QRunnable):
-    """Arayüz bloklanmasını önlemek için herhangi bir fonksiyonu arka plan
-    iş parçacığında çalıştırır ve sonucu/hatayı sinyalle bildirir."""
+    """Arayüz bloklanmasını önlemek için bir fonksiyonu arka plan iş
+    parçacığında çalıştırır. Sonuç, deliver(geri_çağrım, değer) sinyaliyle
+    iletilir. Bu sinyal uzun ömürlü bir nesneye ait olmalıdır: görev başına
+    sinyal nesnesi, sonuç teslim edilmeden silinip sonucu kaybettirebilir."""
 
-    def __init__(self, fn, *args, **kwargs):
+    def __init__(self, fn, on_finished, on_error, deliver):
         super().__init__()
-        self.fn = fn
-        self.args = args
-        self.kwargs = kwargs
-        self.signals = WorkerSignals()
+        self._fn = fn
+        self._on_finished = on_finished
+        self._on_error = on_error
+        self._deliver = deliver
 
     def run(self):
         try:
-            result = self.fn(*self.args, **self.kwargs)
-            self.signals.finished.emit(result)
+            callback, value = self._on_finished, self._fn()
         except Exception as e:
-            self.signals.error.emit(str(e))
+            logger.warning("Arka plan görevi başarısız", exc_info=True)
+            callback, value = self._on_error, e
+        # Boştaki havuz iş parçacığı bu nesneyi bir süre tutabilir; yakalanan
+        # değerler (ör. giriş şifresi) onunla birlikte bellekte kalmasın.
+        self._fn = self._on_finished = self._on_error = None
+        self._deliver.emit(callback, value)
