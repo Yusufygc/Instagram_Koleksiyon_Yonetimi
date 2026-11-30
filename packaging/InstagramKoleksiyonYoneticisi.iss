@@ -53,6 +53,11 @@ Type: filesandordirs; Name: "{localappdata}\InstagramKoleksiyonYoneticisi\cache\
 
 [Files]
 Source: "{#MyAppDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Lisans metinleri ve bildirimler (Qt/LGPL)
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\licenses\lgpl-3.0.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "..\licenses\gpl-3.0.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

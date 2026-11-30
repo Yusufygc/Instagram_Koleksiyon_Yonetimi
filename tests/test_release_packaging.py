@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import io
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -188,8 +189,41 @@ class VersionAndWorkflowTests(unittest.TestCase):
 
     def test_ci_runs_lint_tests_and_audit(self):
         workflow = read(".github", "workflows", "ci.yml")
-        for text in ("python -m ruff check", "python -m pytest", "pip_audit"):
+        for text in ("python -m ruff check", "python -m pytest",
+                     # Dağıtılan sürümler taranır, yeniden çözülenler değil
+                     "python -m pip_audit -r requirements-lock.txt --no-deps"):
             self.assertIn(text, workflow)
+
+    def test_only_commits_on_master_are_released(self):
+        workflow = read(".github", "workflows", "release.yml")
+        gate = "git merge-base --is-ancestor $env:GITHUB_SHA origin/master"
+        self.assertIn(gate, workflow)
+        self.assertLess(workflow.index(gate),
+                        workflow.index("python build_installer.py"))
+        self.assertRegex(workflow,
+                         r"choco install innosetup --version=\d+\.\d+\.\d+ ")
+
+    def test_actions_are_pinned_to_full_commits(self):
+        for name in ("ci.yml", "release.yml"):
+            used = re.findall(r"uses: (\S+)", read(".github", "workflows", name))
+            self.assertTrue(used)
+            for action in used:
+                with self.subTest(workflow=name, action=action):
+                    self.assertRegex(action, r"@[0-9a-f]{40}$")
+
+    def test_installer_ships_the_licenses(self):
+        iss = read("packaging", f"{version.APP_NAME}.iss", encoding="utf-8-sig")
+        for name in ("LICENSE", "THIRD_PARTY_NOTICES.txt",
+                     "licenses/lgpl-3.0.txt", "licenses/gpl-3.0.txt"):
+            with self.subTest(name=name):
+                self.assertTrue((ROOT / name).is_file())
+                self.assertIn("..\\" + name.replace("/", "\\"), iss)
+        self.assertIn("Tüm hakları saklıdır", read("LICENSE"))
+        notices = read("THIRD_PARTY_NOTICES.txt")
+        runtime = [line.split("==")[0] for line in
+                   read("requirements.txt").splitlines() if "==" in line]
+        for package in runtime:
+            self.assertIn(package.lower(), notices.lower())
 
 
 class ReleaseToolTests(unittest.TestCase):
