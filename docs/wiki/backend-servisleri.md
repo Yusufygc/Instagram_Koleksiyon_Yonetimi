@@ -13,8 +13,10 @@ Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının 
 | **`InstagramClient`** | `backend/instagram_client.py` | `instagrapi.Client` alt sınıfı; yalnızca giriş anahtarı isteğini düzeltir (3.2.3+ sürümüne geçilince silinecek). |
 | **`OcrService`** | `backend/ocr_service.py` | Tesseract OCR ve FFmpeg motorlarını yönetir. Görsel ve video karelerinden metin tanır. |
 | **`CredentialsStore`** | `backend/credentials_store.py` | İşletim sistemi anahtarlığı (`keyring` - Windows Credential Locker) ile kullanıcı adı/şifreyi güvenle saklar. |
-| **`SessionStore`** | `backend/session_store.py` | Instagram oturumunun (`session.json`) disk kalıcılığını ve dosya izinlerini yönetir. |
+| **`SessionStore`** | `backend/session_store.py` | Instagram oturumunun (`session.json`) disk kalıcılığını yönetir ve dosyayı şifreler (DPAPI). |
 | **`CollectionListStore`** | `backend/collection_list_store.py` | Sabitlenen (`pins`) ve gizlenen (`hidden`) koleksiyon kimliklerini hesap başına `QSettings`'te saklar; Instagram'a istek göndermez. Anahtar girişte yazılan kullanıcı adıdır: e-posta ile girişte ayrı liste oluşur. |
+| **`DownloadService`** | `backend/download_service.py` | Gönderi dosyalarını diske indirir. Qt'den bağımsızdır. |
+| **`DownloadFolderStore`** | `backend/download_folder_store.py` | İndirme klasörünü `QSettings`'te saklar; varsayılan İndirilenler içinde `Instagram`. |
 | **`friendly_message`** | `backend/errors.py` | Teknik hataları, sonraki adımı söyleyen Türkçe mesajlara çevirir. |
 | **`Worker`** | `backend/workers.py` | `QThreadPool` üzerinde arka planda çağrı çalıştıran genel amaçlı `QRunnable` sarmalayıcısı. |
 
@@ -31,6 +33,9 @@ Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının 
   - Gönderiler: `mediasPage(id, list)` (gelen her sayfa), `mediasLoaded(id, list)` (sonda tam liste), `mediasFailed(id, str)`. Sayfalar `_delivered` ile taşınır ve iptal arayüz iş parçacığında denetlenir. Sayfa yalnızca kendi koleksiyon kimliğini kabul eder. Yeni `loadMedias`, `cancelMediaLoad()` veya çıkış önceki yüklemeyi durdurur; iptal edilen yükleme sinyal göndermez.
   - Çıkarma, silme ve ekleme: `removalStarted(başlık, not)`, `removalProgress(done, total)`, `removalFinished(id, özet)`. `id` işlemi başlatan sayfanın koleksiyonudur. Ekleme özetinde `removedIds` boştur, eklenen sayı `addedCount` alanındadır. Aynı anda tek işlem çalışır; `cancelRemoval()` ile iptal edilir. İşlem başlarken kapak istekleri durur; eksik kapaklar sonraki yenilemede istenir.
   - Sabitleme ve gizleme (slot): `loadPins()`, `setPinned(id, bool)`, `loadHidden()`, `setHidden(id, bool)`; hepsi güncel listeyi döndürür. Silinen koleksiyon iki listeden de çıkarılır.
+  - Tek indirme: `downloadMedia(gönderi)` → `downloadFinished(kimlik, başarı, mesaj)`; `isDownloading(kimlik)`. Toplu işlemlerden bağımsızdır; aynı gönderi ikinci kez başlatılmaz. Çıkış ve kapanış iptal eder; `shutdown` yarım dosyalar silinsin diye en çok 6 sn bekler (okuma zaman aşımı 5 sn).
+  - Toplu indirme: `downloadMedias(gönderiler, id)` diğer toplu işlemlerle aynı sinyalleri ve "tek seferde tek işlem" kuralını kullanır; özette `kind="download"`, `removedIds` boştur.
+  - Klasör (slot): `downloadFolder()`, `setDownloadFolder(file adresi)`, `openDownloadFolder()` (başarıda boş metin, aksi halde hata).
   - OCR: `textRecognized(istek, metin)`, `videoFrameCaptured(istek, url)`, `ocrFailed(istek, mesaj)`. İstek numarası eşleşmeyen sonuç yok sayılır.
 * **İş Parçacığı Yönetimi (`_run`):**
   Ağ ve disk işlemleri `QThreadPool.globalInstance()` üzerinde çalışır. Tüm sonuçlar `Backend` üzerindeki tek `_delivered` sinyaliyle arayüz iş parçacığına taşınır. Görev başına sinyal nesnesi kullanılmaz: o nesne erken silinince sonuç sessizce kayboluyordu (`QGuiApplication` altında 25 anlık görevin yalnızca 5-11'i ulaşabiliyordu), nesneyi elde tutmak ise görevin yakaladığı değerleri (giriş şifresi dahil) bellekte biriktiriyordu. `Worker`, işi bitince referanslarını bırakır.
@@ -39,6 +44,7 @@ Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının 
 Instagram özel API ve GraphQL uç noktalarıyla etkileşime girer:
 * **Akıllı Oturum Yeniden Kullanımı:** Giriş esnasında kayıtlı oturum yalnızca girilen kullanıcı adına aitse yüklenir; oturum hala geçerliyse ağ üzerinden tekrar kimlik doğrulama yapılmaz.
   - **Uyarı:** `instagrapi` geçerli bir oturum görünce kullanıcı adını ve şifreyi denetlemez. Bu yüzden sahip denetimi kaldırılmamalıdır. Aynı kullanıcı adı için geçerli oturum varken şifre yine denetlenmez.
+* **Kimlikler metindir:** Gönderi ve koleksiyon kimlikleri servisten `str` olarak çıkmalıdır. QML sayıları yaklaşık 16 basamaktan sonra yuvarlar; `instagrapi` ise gönderi kimliğini 19 basamaklı sayı olarak verir.
 * **Koleksiyon türleri:** Yalnızca `ALL_MEDIA_AUTO_COLLECTION` ve `MEDIA` listelenir. Ürün koleksiyonu istenmez, çünkü sayısal olmayan bir kimlikte `instagrapi` tüm kaydedilenleri döndürür.
 * **Gönderi indirme (`medias`, `delete_collection`):** Sayfa sayfa indirilir; kilit her sayfada ayrı alınır ve sayfalar arasında iptal denetlenir. İptalde yarım liste yerine `None` döner, bu yüzden yarım listeyle silme yapılmaz.
 * **Listeleme (`collections`):** `instagrapi.collections()` hata olduğunda eksik listeyi sessizce döndürdüğü ve tür/kapak bilgisini attığı için `collections/list/` sayfalaması serviste yapılır. Yanıtta kapak yoksa `cover_for` ilk gönderi sayfasından alır (koleksiyon başına bir ek istek, aralarında 0,5 sn).
@@ -54,12 +60,22 @@ Instagram özel API ve GraphQL uç noktalarıyla etkileşime girer:
 * Güvenli anahtarlık erişilemezse güvenli bir geri çekilme (fallback) sağlar.
 
 ### 2.4. `SessionStore` (`backend/session_store.py`)
-* `instagrapi` istemcisinin oturum durumunu, çerezlerini ve cihaz profillerini `%LOCALAPPDATA%\InstagramKoleksiyonYoneticisi\session.json` dosyasına döker ve buradan yükler.
+* `instagrapi` istemcisinin oturum durumunu, çerezlerini ve cihaz profillerini `%LOCALAPPDATA%\InstagramKoleksiyonYoneticisi\session.json` dosyasında saklar ve buradan yükler (`get_settings` / `set_settings`). Düz metin diske yazılmaz.
+* **Şifreleme:** Dosya `DPAPI1` başlığı ve Windows DPAPI (`backend/dpapi.py`) ile şifrelenmiş JSON içerir. Anahtarı Windows, oturum açmış kullanıcıya bağlı yönetir. Dosya uzantısı `.json` kalsa da içeriği metin değildir. Yazım geçici dosya üzerinden yapılır.
+* **Eski dosyalar:** Açılışta şifresiz oturum yerinde şifrelenir. Uygulama klasöründeki eski kopya, şifreli dosya veri klasöründe hazır olduktan sonra silinir. Şifreleme başarısız olursa hiçbir dosya silinmez.
 * Oturumun sahibi (küçük harfe çevrilmiş kullanıcı adı) aynı dosyada `app_username` anahtarında tutulur. Sahibi olmayan veya okunamayan dosya yüklenmez; eski sürümün oturumu bu yüzden bir kez tam girişle yenilenir.
 * Dosyayı `Program Files` yerine kullanıcının yerel veri dizininde barındırarak Windows yazma izni kısıtlamalarını önler.
-* Oturum dosyasının yalnızca yerel kullanıcı tarafından okunabilmesi için dosya izinlerini (`stat.S_IRUSR | stat.S_IWUSR`) kısıtlar.
+* DPAPI yalnızca Windows'ta vardır. Başka sistemde oturum kaydedilemez ve giriş hata verir.
 
-### 2.5. `InstagramClient` (`backend/instagram_client.py`)
+### 2.5. `DownloadService` (`backend/download_service.py`)
+* Adresler gönderi listesiyle gelir; gönderi başına Instagram API isteği yapılmaz. Adresler sürelidir; 403/410 "Listeyi yenile (F5)" der.
+* Ad: `hesap_kimlik.uzantı`, çoklu gönderide `_1`, `_2`. Ad temizlenir; Windows'un ayrılmış adlarına (`CON`, `COM1` vb.) `_` eklenir.
+* Yalnızca `https` ve `image/` veya `video/` yanıtı kabul edilir. Boş veya `Content-Length`'ten kısa dosya hatadır.
+* Gönderi adıyla başlayan benzersiz `.part` dosyasına yazılıp `os.rename` ile adlandırılır. `rename` Windows'ta var olan dosyayı ezmez.
+* **Uyarı:** `requests` hataları `OSError` alt sınıfıdır; `except` sırası değişirse ağ hatası "Klasöre yazılamadı" olarak bildirilir.
+* `download_many` art arda 3 hatada durur.
+
+### 2.6. `InstagramClient` (`backend/instagram_client.py`)
 * `instagrapi.Client` alt sınıfıdır ve yalnızca `password_publickeys` metodunu değiştirir: anahtar `launcher/sync/` adresinden alınır.
 * Anahtar gelmezse istekte oluşan hata türü korunur (bağlantı ve hız sınırı mesajları buna bağlıdır); hata yoksa açıklayıcı bir `RuntimeError` verilir.
 * Geçicidir; ayrıntı için [[bilinen-sinirlar|Bilinen Sınırlar]].
