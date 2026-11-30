@@ -4,6 +4,10 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-12-01] REVIEW | Kapsamlı sistem denetimi
+- 20 bulgu; ayrıntı ve aksiyon planı [[denetim-2026-12-01]] sayfasında. Uygulama kodu değiştirilmedi.
+- 248 test ve lint geçti. Kapak önbelleği yarışı, isteklerde zaman aşımı eksikliği ve OCR büyütme bellek artışı yerelde yeniden üretildi.
+
 ## [2026-11-30] CHORE | Python 3.13 ve bağımlılık yükseltmesi
 - CI güvenlik taraması Pillow 12.3.0 ve python-dotenv 1.0.1 yüzünden başarısızdı. Taramayı gevşetmek yerine paketler düzeltilmiş sürümlere yükseltildi.
 - Python 3.10.11 → 3.13.17, PySide6 6.7.2 → 6.12.0, `instagrapi` 3.0.13 → 3.2.24, Pillow → 13.0.0, python-dotenv → 1.2.4. Geçişli sürümler kilit dosyasında yenilendi.
