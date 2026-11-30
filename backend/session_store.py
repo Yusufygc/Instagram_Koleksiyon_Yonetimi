@@ -1,7 +1,14 @@
+import json
+import logging
 import os
 import shutil
 import stat
 import sys
+
+logger = logging.getLogger(__name__)
+
+# instagrapi bu anahtarı tanımaz ve yüklerken yok sayar.
+_OWNER_KEY = "app_username"
 
 
 def get_user_data_dir(app_name="InstagramKoleksiyonYoneticisi"):
@@ -29,33 +36,67 @@ class SessionStore:
 
         # Eski çalışma dizininde var olan bir session.json varsa ve yeni yerde
         # henüz yoksa, kullanıcı oturumunu yeni konuma kopyala.
-        if not os.path.exists(self.path):
-            base_dir = os.path.dirname(os.path.abspath(sys.argv[0]))
-            old_path = os.path.join(base_dir, filename)
-            if os.path.exists(old_path) and os.path.isfile(old_path):
-                try:
-                    shutil.copy2(old_path, self.path)
-                except OSError:
-                    pass
+        base_dir = os.path.dirname(os.path.abspath(sys.argv[0]))
+        self._legacy_path = os.path.join(base_dir, filename)
+        if not os.path.exists(self.path) and os.path.isfile(self._legacy_path):
+            try:
+                shutil.copy2(self._legacy_path, self.path)
+            except OSError:
+                pass
 
     def exists(self):
         return os.path.exists(self.path)
 
-    def apply_to(self, client, override_app_version=True):
-        """Kaydedilmiş oturumu verilen instagrapi Client'a yükler.
+    def clear(self):
+        """Oturum dosyasını siler. Eski konumdaki kopya da silinir, yoksa
+        sonraki açılışta oturum geri taşınır."""
+        for path in (self.path, self._legacy_path):
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                logger.warning("Oturum dosyası silinemedi: %s", path, exc_info=True)
+
+    def apply_to(self, client, username, override_app_version=True):
+        """Kaydedilmiş oturumu, yalnızca aynı kullanıcı adına aitse verilen
+        instagrapi Client'a yükler. instagrapi geçerli bir oturum görünce
+        kullanıcı adını ve şifreyi denetlemediğinden, başka hesabın oturumu
+        yüklenirse o hesaba giriş yapılır.
         override_app_version=True: eski/tutarsız bir app_version -
         bloks_versioning_id eşleşmesi varsa (örn. kütüphane güncellendi)
         instagrapi'nin güncel, kendi içinde tutarlı profiline geçer."""
-        if not self.exists():
+        if self._owner() != self._normalize(username):
             return
         try:
             client.load_settings(self.path, override_app_version=override_app_version)
         except Exception:
             pass  # Oturum geçersizse normal girişe devam et
 
-    def save_from(self, client):
+    def save_from(self, client, username):
         client.dump_settings(self.path)
+        # Sahip bilgisi aynı dosyaya yazılır; yazım yarıda kalırsa dosyada
+        # sahip bulunmaz ve oturum kullanılmaz.
+        with open(self.path, encoding="utf-8") as file:
+            settings = json.load(file)
+        settings[_OWNER_KEY] = self._normalize(username)
+        with open(self.path, "w", encoding="utf-8") as file:
+            json.dump(settings, file)
         self._restrict_permissions()
+
+    def _owner(self):
+        try:
+            with open(self.path, encoding="utf-8") as file:
+                return json.load(file).get(_OWNER_KEY)
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, AttributeError):
+            logger.warning("Oturum dosyası okunamadı", exc_info=True)
+            return None
+
+    @staticmethod
+    def _normalize(username):
+        return username.strip().casefold()
 
     def _restrict_permissions(self):
         """Oturum dosyasını yalnızca sahibi okuyabilsin diye izinleri kısıtla"""
