@@ -28,13 +28,22 @@ Son güncelleme: 2026-11-30.
 * **Henüz doğrulanmayan:** koleksiyon silme, gönderi çıkarma, koleksiyona ekleme (zaten kayıtlı bir gönderide davranış dahil), sayfalı yükleme, otomatik giriş, çıkış, OCR ve video akışları.
 * **İndirme gerçek hesapta denenmedi:** reels dosyalarının sesli ve en yüksek kalitede indiği, süresi dolan adresin davranışı.
 * Klasör seçme penceresi gerçek kullanımda ve paketlenmiş `.exe`'de denenmedi.
-* Ekran okuyucu ve paketlenmiş `.exe` denenmedi.
+* Ekran okuyucu denenmedi.
 * Kimlik yuvarlama hatası düzeltilmeden önce yapılan çıkarma ve ekleme işlemleri Instagram'a yanlış kimlikle gitti. Bu işlemlerin sonucu Instagram'dan kontrol edilmelidir.
 * Toplu yazma işlemleri Instagram hız sınırına takılabilir; işlem art arda 3 hatada durur. Koleksiyona ekleme önce tek gönderiyle denenmelidir.
 
 ---
 
-## 4. Planlanan veya Kapsam Dışı Bırakılan
+## 4. Dağıtım ve Güncelleme
+* Henüz yayın yok. GitHub derlemesinin onaylı exe özetini vermesi, CI testlerinin GitHub'da geçmesi ve uygulama içi güncellemenin uçtan uca çalışması doğrulanmadı.
+* Derleme makinesinde Akıllı Uygulama Denetimi kapalı; exe'nin SAC açık makinede açılacağı denenmedi.
+* Kurulu paketle gerçek hesapta giriş, video oynatma ve klasör penceresi denenmedi.
+* Eski yönetici kurulumundan geçiş denenmedi.
+* `LICENSE` ve üçüncü taraf lisans bildirimi (Qt/LGPL) yok; yayından önce karar verilmeli.
+
+---
+
+## 5. Planlanan veya Kapsam Dışı Bırakılan
 * **İndirme kapsamı dışı:** koleksiyonu tek düğmeyle indirme, koleksiyon alt klasörleri, açıklama veya bilgi dosyası, yalnızca ses, indirme geçmişi, CSV ve koleksiyon yedeği.
 * Uygulama zorla kapatılırsa veya veri çok yavaş akarken kapatılırsa indirme klasöründe `.part` dosyası kalabilir. Adı gönderinin dosya adıyla başlar; elle silinebilir.
 * **Taşıma:** gönderiyi bir koleksiyondan çıkarıp kaydedilenlerde tutma desteklenmiyor; yalnızca ekleme var.
@@ -43,12 +52,12 @@ Son güncelleme: 2026-11-30.
 
 ---
 
-## 5. Kod Kuralı Borcu
+## 6. Kod Kuralı Borcu
 `credentials_store.py` içinde, [[rules|kuralların]] yasakladığı sessiz `except ... pass` blokları daha önceden beri duruyor.
 
 ---
 
-## 6. İlgili Dokümanlar
+## 7. İlgili Dokümanlar
 * [[testler|Testler ve Doğrulama]]
 * [[backend-servisleri|Backend Servisleri ve Köprü Mimarisi]]
 * [[build-ve-dagitim|Derleme, Paketleme ve Kurulum]]
