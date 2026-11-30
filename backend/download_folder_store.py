@@ -3,6 +3,8 @@ import os
 
 from PySide6.QtCore import QSettings, QStandardPaths
 
+from .app_paths import app_settings
+
 logger = logging.getLogger(__name__)
 
 _KEY = "downloadFolder"
@@ -13,7 +15,7 @@ class DownloadFolderStore:
     klasörü içindeki "Instagram" kullanılır."""
 
     def __init__(self, settings: QSettings = None):
-        self._settings = settings or QSettings("InstagramKoleksiyonYoneticisi", "Ayarlar")
+        self._settings = settings or app_settings()
 
     def load(self):
         saved = self._settings.value(_KEY, "", type=str)
