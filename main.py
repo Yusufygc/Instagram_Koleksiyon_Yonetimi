@@ -11,6 +11,9 @@ os.environ["QT_LOGGING_RULES"] = (
     "qt.multimedia.warning=false;"
     "qt.multimedia.ffmpeg.warning=false"
 )
+# Qt'nin QML önbelleği yalıtım klasörünü tanımaz ve güncellemeden sonra eski
+# sürümün dosyalarını tutar; birkaç küçük dosya her açılışta derlenebilir.
+os.environ["QML_DISABLE_DISK_CACHE"] = "1"
 
 from dotenv import load_dotenv
 from PySide6.QtCore import QLoggingCategory, QTimer, QUrl
