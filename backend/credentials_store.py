@@ -1,5 +1,6 @@
 import keyring
-from PySide6.QtCore import QSettings
+
+from .app_paths import app_settings
 
 KEYRING_SERVICE = "InstagramKoleksiyonYoneticisi"
 
@@ -11,7 +12,7 @@ class CredentialsStore:
     içermeyen QSettings'te (registry) tutulur."""
 
     def __init__(self):
-        self._settings = QSettings("InstagramKoleksiyonYoneticisi", "Ayarlar")
+        self._settings = app_settings()
 
     def save(self, username, password):
         previous_username = self._settings.value("username", "", type=str)
