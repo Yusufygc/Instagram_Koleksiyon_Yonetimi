@@ -25,6 +25,8 @@ ApplicationWindow {
 
     RemovalDialog {}
 
+    UpdateDialog { id: updateDialog }
+
     Connections {
         target: backend
         function onLoggedOut() { stack.pop(null) }
