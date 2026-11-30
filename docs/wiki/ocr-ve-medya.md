@@ -15,9 +15,9 @@ Instagram gönderilerinde yer alan görsel ve videolardaki gömülü metinlerin 
 ## 2. OCR İş Akışı
 
 ### 2.1. Fotoğraf Taraması
-1. **İndirme / Yükleme:** Görsel URL'si HTTP(S) ise `requests` üzerinden `_USER_AGENT` başlığıyla indirilir; yerel dosya ise Pillow ile doğrudan açılır.
+1. **İndirme / Yükleme:** Yalnızca `https` adresi veya yerel dosya kabul edilir. İndirme akışlıdır, 25 MiB ile sınırlıdır ve yönlendirme sonrası adres de `https` olmalıdır.
 2. **Kırpma (`_crop`):** Kullanıcının seçtiği normalize koordinatlar (`nx, ny, nw, nh`) görselin gerçek genişlik/yükseklik piksellerine (`iw, ih`) dönüştürülür ve kırpılır.
-3. **Yeniden Ölçekleme (`_upscale_if_small`):** Tesseract düşük çözünürlüklü kırpımlarda başarısız olduğundan, genişliği `700px` altındaki kırpımlar Lanczos enterpolasyonu ile büyütülür.
+3. **Yeniden Ölçekleme (`_upscale_if_small`):** Tesseract düşük çözünürlüklü kırpımlarda başarısız olduğundan, genişliği `700px` altındaki kırpımlar Lanczos enterpolasyonu ile büyütülür. Sonuç en çok 8 milyon pikseldir; ince-uzun seçim sınırsız bellek istemez.
 4. **Metin Tanıma:** `pytesseract.image_to_string(cropped, lang="tur+eng")` çağrısıyla Türkçe ve İngilizce dillerinde metin çıkarılır.
 
 ### 2.2. Video Taraması ve Alan Seçimi
@@ -30,7 +30,7 @@ Canlı video üzerinde doğrudan piksel seçimi yapılamaz. Bu sebeple iki aşam
 [1. Aşama: FFmpeg Kare Yakalama]
  - Video URL'si ve geçerli zaman damgası (position_seconds) alınır.
  - FFmpeg subprocess çalıştırılarak kare yakalanır:
-   ffmpeg -ss <sec> -i <video_url> -frames:v 1 -f image2 -vcodec png pipe:1
+   ffmpeg -protocol_whitelist https,tls,tcp,crypto -ss <sec> -i <video_url> -frames:v 1 -f image2 -vcodec png pipe:1
  - Yakalanan kare geçici bir dosyaya yazılır:
    %TEMP%/ig_ocr_frame_<id>.png
  - Backend bu yolu QUrl.fromLocalFile formatında yayar:
@@ -45,7 +45,12 @@ Canlı video üzerinde doğrudan piksel seçimi yapılamaz. Bu sebeple iki aşam
 
 ### 2.3. Geç Gelen Sonuçlar ve Geçici Dosya
 * Her tarama ve kare yakalama isteği bir istek numarası taşır. Önizleme kapanır veya başka gönderiye geçilirse eski sonuç yok sayılır ([[backend-servisleri|köprü sinyalleri]]).
-* Yeni kare yakalanınca önceki geçici dosya silinir; son kare `%TEMP%` altında kalır.
+* Yeni kare yakalanınca önceki geçici dosya silinir; son kare uygulama normal kapanınca silinir (`atexit`). Zorla kapatmada `%TEMP%` altında kalabilir.
+
+### 2.4. Bağımlılıklar ve Hatalar
+* ffmpeg `PATH` içinde olmalıdır; `C:\ffmpeg` yedek yolu kaldırıldı (o konuma başka yerel kullanıcı dosya koyabilir). Tesseract için `Program Files` yedek yolu durur.
+* Eksik araç önceden denetlenmez; arka plan görevi `AppError` verir. Böylece arayüz iş parçacığında süreç başlatılmaz.
+* ffmpeg çıktısı imzalı adresi içerdiği için kullanıcıya gösterilmez, yalnızca süzülen günlüğe yazılır. Süreç konsol penceresi açmadan başlar.
 
 ---
 
