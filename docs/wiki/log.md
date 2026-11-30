@@ -4,6 +4,11 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-11-30] FIX | Güncellemede eski sürüm kalıntıları
+- Inno yalnızca üzerine yazdığı için eski modüller ve paket klasörleri kalıyordu (gerçek kurulum denemesiyle doğrulandı). `_internal` artık kurulumdan önce siliniyor.
+- İndirilen eski kurulum dosyaları açılışta siliniyor.
+- Qt'nin QML önbelleği yalıtım klasörünü tanımıyordu; derleme denemeleri gerçek veri klasörüne önbellek yazıyordu. Disk önbelleği kapatıldı.
+
 ## [2026-11-30] BUILD | Üretim dağıtım sistemi
 - Kararlı exe, özet kapısı, yalıtık derleme denemeleri, yeni kurulum betiği, `version.py`, `tools/release.py`, CI ve yayın iş akışları, uygulama içi güncelleme eklendi. `build_exe.bat` ve kökteki `installer.iss` kaldırıldı. Yeni sayfalar: [[surum-yayinlama]], [[guncelleme-sistemi]].
 - Karar: Python 3.10.11 ile kuruldu; sonraki yükseltme exe'nin bilerek değiştirilmesini gerektirir.
