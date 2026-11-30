@@ -1,52 +1,48 @@
+import logging
+
 import keyring
 
 from .app_paths import app_settings
+
+logger = logging.getLogger(__name__)
 
 KEYRING_SERVICE = "InstagramKoleksiyonYoneticisi"
 
 
 class CredentialsStore:
-    """'Beni hatırla' tercihini güvenli şekilde saklar: şifre işletim
-    sisteminin kimlik bilgisi deposunda (Windows Credential Manager,
-    keyring üzerinden), kullanıcı adı ve tercih ise düz metin şifre
-    içermeyen QSettings'te (registry) tutulur."""
+    """Hatırlanan şifreleri hesap başına işletim sisteminin kimlik bilgisi
+    deposunda (Windows Credential Manager, keyring üzerinden) tutar. Kayıtlı
+    şifre yalnızca süresi dolan oturumu yenilemek için kullanılır."""
 
-    def __init__(self):
-        self._settings = app_settings()
+    def __init__(self, settings=None):
+        self._settings = settings or app_settings()
+
+    def load(self, username):
+        """Kayıtlı şifre; yoksa veya depo okunamazsa boş metin."""
+        try:
+            return keyring.get_password(KEYRING_SERVICE, username) or ""
+        except Exception:
+            logger.warning("Kayıtlı şifre okunamadı", exc_info=True)
+            return ""
 
     def save(self, username, password):
-        previous_username = self._settings.value("username", "", type=str)
-        if previous_username and previous_username != username:
-            self._delete_password(previous_username)
-
-        self._settings.setValue("username", username)
-        self._settings.setValue("remember", True)
         try:
             keyring.set_password(KEYRING_SERVICE, username, password)
         except Exception:
-            pass  # Depo kullanılamıyorsa sessizce hatırlamadan devam et
+            logger.warning("Şifre kaydedilemedi", exc_info=True)
 
-    def forget(self, username=None):
-        username = username or self._settings.value("username", "", type=str)
+    def forget(self, username):
+        try:
+            if keyring.get_password(KEYRING_SERVICE, username) is not None:
+                keyring.delete_password(KEYRING_SERVICE, username)
+        except Exception:
+            logger.warning("Kayıtlı şifre silinemedi", exc_info=True)
+
+    def take_legacy_username(self):
+        """Tek hesaplı sürümün hatırladığı kullanıcı adını bir kez verir ve
+        eski ayarı siler. Şifre aynı adla kasada kalır."""
+        username = self._settings.value("username", "", type=str)
         self._settings.remove("username")
         self._settings.remove("remember")
-        if username:
-            self._delete_password(username)
-
-    def load(self):
-        """Kayıtlı kullanıcı adı/şifreyi döndürür: (kullanıcı_adı, şifre, hatırla)"""
-        username = self._settings.value("username", "", type=str)
-        remember = self._settings.value("remember", False, type=bool)
-        password = ""
-        if remember and username:
-            try:
-                password = keyring.get_password(KEYRING_SERVICE, username) or ""
-            except Exception:
-                password = ""
-        return username, password, remember
-
-    def _delete_password(self, username):
-        try:
-            keyring.delete_password(KEYRING_SERVICE, username)
-        except Exception:
-            pass
+        self._settings.sync()
+        return username
