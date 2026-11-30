@@ -5,10 +5,12 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest import mock
 
+import requests
 from instagrapi import exceptions as ig
 from instagrapi.extractors import extract_media_v1
 
-from backend.instagram_service import InstagramService, SessionExpired
+from backend.errors import AppError
+from backend.instagram_service import InstagramService, SessionExpired, _new_client
 from backend.qml_bridge import removal_summary
 
 
@@ -61,6 +63,7 @@ class FakeClient:
 def make_service(client, types=None):
     service = InstagramService(session_store=object())
     service._client = client
+    service._write_gap = 0
     service._collection_types = types if types is not None else {"10": "MEDIA"}
     return service
 
@@ -101,7 +104,7 @@ class DeleteCollectionTests(unittest.TestCase):
         service = make_service(
             client, {"ALL_MEDIA_AUTO_COLLECTION": "ALL_MEDIA_AUTO_COLLECTION"})
         for pk in ("ALL_MEDIA_AUTO_COLLECTION", "999"):
-            with self.assertRaises(ValueError):
+            with self.assertRaises(AppError):
                 service.delete_collection(pk)
         self.assertEqual(client.unsaved, [])
         self.assertEqual(client.requests, [])
@@ -171,7 +174,7 @@ class AddMediasTests(unittest.TestCase):
         service = make_service(
             client, {"ALL_MEDIA_AUTO_COLLECTION": "ALL_MEDIA_AUTO_COLLECTION"})
         for pk in ("ALL_MEDIA_AUTO_COLLECTION", "999", ""):
-            with self.assertRaises(ValueError):
+            with self.assertRaises(AppError):
                 service.add_medias(["0"], pk)
         self.assertEqual(client.saved, [])
 
@@ -383,6 +386,113 @@ class AccountSwitchTests(unittest.TestCase):
         self.assertEqual([c["id"] for c in items], ["10", "11"])
         self.client.private_request.assert_not_called()
         self.assertEqual(self.service._collection_types, {})
+
+
+class ClientSetupTests(unittest.TestCase):
+    def test_api_requests_carry_a_timeout_even_after_loading_a_session(self):
+        client = _new_client()
+        client.set_settings(client.get_settings())
+        with mock.patch.object(client.private, "send") as send:
+            client.private.get("https://i.instagram.com/api/v1/x/")
+        self.assertEqual(send.call_args.kwargs["timeout"], (10, 25))
+
+    def test_challenge_is_raised_instead_of_asked_on_the_console(self):
+        self.assertFalse(_new_client().with_challenge_flow)
+
+
+class RateLimitTests(unittest.TestCase):
+    def test_rate_limit_stops_the_job_at_the_first_error(self):
+        for error in (ig.PleaseWaitFewMinutes("x"), ig.FeedbackRequired("x"),
+                      ig.ChallengeRequired("x"), ig.LoginRequired("x")):
+            with self.subTest(error=type(error).__name__):
+                client = mock.Mock()
+                client.media_unsave.side_effect = error
+                with self.assertLogs("backend.instagram_service", "WARNING"):
+                    result = make_service(client).remove_medias(["0", "1", "2"])
+                self.assertEqual(client.media_unsave.call_count, 1)
+                self.assertIs(result["error"], error)
+
+    def test_writes_are_spaced_but_nothing_waits_after_the_last(self):
+        service = make_service(FakeClient())
+        service._write_gap = 2.0
+        with mock.patch("backend.instagram_service.time.sleep") as sleep:
+            service.remove_medias(["0", "1", "2"])
+        self.assertEqual(sleep.call_count, 2)
+        self.assertTrue(all(0 <= call.args[0] <= 2.0 for call in sleep.call_args_list))
+
+
+class CoverCacheTests(unittest.TestCase):
+    def test_switch_during_a_cover_request_leaves_nothing_behind(self):
+        class GapLock:
+            """Kapak işi kilidi bırakır bırakmaz hesap geçişi araya girer."""
+
+            def __init__(self, hook):
+                self.real, self.hook = threading.Lock(), hook
+
+            def __enter__(self):
+                self.real.acquire()
+
+            def __exit__(self, *exc):
+                self.real.release()
+                hook, self.hook = self.hook, None
+                if hook:
+                    hook()
+
+        old, new = mock.Mock(), mock.Mock()
+        old.collection_medias_v1_chunk.return_value = (["eski"], "")
+        new.collection_medias_v1_chunk.return_value = (["yeni"], "")
+        service = InstagramService(session_store=mock.Mock())
+        service._client = old
+        service._lock = GapLock(lambda: service._activate(new, "mehmet"))
+        with mock.patch.object(InstagramService, "_cover_url",
+                               staticmethod(lambda media: media)):
+            service.cover_for("ALL_MEDIA_AUTO_COLLECTION")
+            self.assertEqual(service.cover_for("ALL_MEDIA_AUTO_COLLECTION"), "yeni")
+
+    def test_cover_request_after_logout_sends_nothing(self):
+        service = InstagramService(session_store=mock.Mock())
+        self.assertEqual(service.cover_for("5"), "")
+
+
+class RepeatedCursorTests(unittest.TestCase):
+    class StuckClient(FakeClient):
+        def collection_medias_v1_chunk(self, pk, max_id=""):
+            self.fetched_pages += 1
+            assert self.fetched_pages < 10, "döngü bitmiyor"
+            page, _ = super().collection_medias_v1_chunk(pk, "0")
+            return page, "2"
+
+    def test_listing_stops_when_the_server_repeats_a_page(self):
+        with self.assertRaises(AppError):
+            make_service(self.StuckClient()).medias("10")
+
+    def test_nothing_is_removed_from_an_endless_collection(self):
+        client = self.StuckClient()
+        with self.assertRaises(AppError):
+            make_service(client).delete_collection("10")
+        self.assertEqual((client.unsaved, client.requests), ([], []))
+
+    def test_collection_list_stops_too(self):
+        client = FakeClient()
+        client.pages = [{"items": [], "more_available": True, "next_max_id": "x"}
+                        for _ in range(5)]
+        with self.assertRaises(AppError):
+            make_service(client).collections()
+
+
+class UncertainWriteTests(unittest.TestCase):
+    NOTE = "uygulanmış olabilir"
+
+    def test_network_error_says_the_last_request_may_have_applied(self):
+        for error in (requests.Timeout(), ig.ClientConnectionError("x")):
+            result = {"total": 2, "removed_ids": [], "failed": 1,
+                      "cancelled": False, "error": error}
+            self.assertIn(self.NOTE, removal_summary("unsave", result)["message"])
+
+    def test_other_errors_do_not_say_it(self):
+        result = {"total": 2, "removed_ids": [], "failed": 1,
+                  "cancelled": False, "error": ig.PleaseWaitFewMinutes("x")}
+        self.assertNotIn(self.NOTE, removal_summary("unsave", result)["message"])
 
 
 if __name__ == "__main__":

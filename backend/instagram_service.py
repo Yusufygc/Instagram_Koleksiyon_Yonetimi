@@ -1,11 +1,14 @@
+import functools
 import json
 import logging
+import random
 import threading
 import time
 
 from instagrapi import Client
-from instagrapi.exceptions import LoginRequired
+from instagrapi import exceptions as ig
 
+from .errors import RATE_LIMITED, AppError
 from .session_store import SessionStore
 
 logger = logging.getLogger(__name__)
@@ -18,6 +21,17 @@ USER_COLLECTION_TYPE = "MEDIA"
 # Art arda bu kadar hata genellikle hız sınırı veya oturum sorunudur; devam
 # etmek durumu kötüleştirir.
 _MAX_CONSECUTIVE_FAILURES = 3
+
+# Bunlardan biri gelince sıradaki istek gönderilmez: sonuç değişmez, hesap
+# kısıtlanma riski artar.
+_STOP_NOW = (*RATE_LIMITED, ig.ChallengeRequired, ig.LoginRequired)
+
+# Yazma istekleri eşit aralıklı gitmesin diye eklenen en uzun rastgele bekleme.
+_WRITE_GAP = 2.0
+
+# (bağlantı, okuma) saniye. instagrapi kendi isteklerine zaman aşımı koymaz;
+# takılan istek kilidi tutup bütün işlemleri durdururdu.
+_TIMEOUT = (10, 25)
 
 # Sayfalar arasında kilitsiz geçen süre (saniye). threading.Lock sırayı
 # korumaz; ara verilmezse indirme döngüsü kilidi bekleyen isteklerden önce
@@ -33,6 +47,21 @@ class SessionExpired(Exception):
     """Kayıtlı oturum yok ya da Instagram kabul etmiyor; şifre gerekir."""
 
 
+def _new_client():
+    client = Client()
+    client.private.request = functools.partial(client.private.request, timeout=_TIMEOUT)
+    # Kapalı olmazsa doğrulama kodu konsoldan istenir; uygulamanın konsolu yok.
+    client.with_challenge_flow = False
+    return client
+
+
+def _remember(seen, cursor):
+    """Sunucu aynı imleci yeniden verirse sayfalama bitmez; liste eksik sayılır."""
+    if cursor in seen:
+        raise AppError("Instagram aynı sayfayı yeniden gönderdi. Daha sonra tekrar dene.")
+    seen.add(cursor)
+
+
 class InstagramService:
     """instagrapi Client'ı sarar; Instagram'a özgü tüm iş mantığını (giriş,
     koleksiyonlar, gönderiler, kaydı çıkarma) tek yerde toplar. Qt/QML'den
@@ -44,11 +73,12 @@ class InstagramService:
         self._account = ""
         self._cover_cache = {}
         self._collection_types = {}
+        self._write_gap = _WRITE_GAP
         # Client paylaşılan durum tutar; arka plan görevleri sırayla erişir.
         self._lock = threading.Lock()
 
     def login(self, username, password):
-        client = Client()
+        client = _new_client()
         self._session_store.apply_to(client, username)
 
         # instagrapi mevcut oturumu önce doğrular, geçerliyse tekrar ağ
@@ -59,12 +89,12 @@ class InstagramService:
 
     def resume(self, username):
         """Şifre göndermeden hesabın kayıtlı oturumuna geçer."""
-        client = Client()
+        client = _new_client()
         if not self._session_store.apply_to(client, username) or not client.user_id:
             raise SessionExpired()
         try:
             client.account_info()  # oturum hâlâ geçerli mi
-        except LoginRequired as exc:
+        except ig.LoginRequired as exc:
             raise SessionExpired() from exc
         client.username = username
         self._activate(client, username)
@@ -86,14 +116,14 @@ class InstagramService:
     def logout(self):
         """Geçerli hesabın sunucu oturumunu kapatmayı dener, yerel oturumunu
         her durumda siler."""
-        client, self._client = self._client, None
-        account, self._account = self._account, ""
-        self._cover_cache.clear()
-        self._collection_types.clear()
+        with self._lock:
+            client, self._client = self._client, None
+            account, self._account = self._account, ""
+            self._cover_cache.clear()
+            self._collection_types.clear()
         try:
             if client:
-                with self._lock:
-                    client.logout()
+                client.logout()
         except Exception:
             logger.warning("Sunucu oturumu kapatılamadı", exc_info=True)
         finally:
@@ -105,7 +135,7 @@ class InstagramService:
         döndürdüğü ve tür/kapak bilgisini attığı için sayfalama burada yapılır."""
         client = self._client  # hesap değişse de liste tek hesaptan gelir
         items = []
-        max_id = ""
+        max_id, seen = "", set()
         while True:
             with self._lock:
                 result = client.private_request(
@@ -118,6 +148,7 @@ class InstagramService:
             max_id = result.get("next_max_id") or result.get("max_id") or ""
             if not result.get("more_available") or not max_id:
                 break
+            _remember(seen, max_id)
         with self._lock:
             if client is self._client:
                 self._collection_types = {c["id"]: c["type"] for c in items}
@@ -125,11 +156,16 @@ class InstagramService:
 
     def cover_for(self, collection_pk):
         """Liste yanıtında kapak gelmediyse ilk gönderinin görselini döndürür."""
-        if collection_pk not in self._cover_cache:
-            with self._lock:
+        # İstek ve önbellek tek kilit altında: araya hesap geçişi girerse eski
+        # hesabın kapağı yeni hesabın önbelleğine yazılırdı.
+        with self._lock:
+            if self._client is None:
+                return ""
+            if collection_pk not in self._cover_cache:
                 medias, _ = self._client.collection_medias_v1_chunk(collection_pk)
-            self._cover_cache[collection_pk] = self._cover_url(medias[0]) if medias else ""
-        return self._cover_cache[collection_pk]
+                self._cover_cache[collection_pk] = (
+                    self._cover_url(medias[0]) if medias else "")
+            return self._cover_cache[collection_pk]
 
     def medias(self, collection_pk, should_cancel=None, on_page=None):
         """Her sayfa geldiğinde on_page çağrılır, sonda tam liste döner.
@@ -142,27 +178,28 @@ class InstagramService:
             if on_page:
                 on_page(converted)
 
-        if self._fetch_medias(collection_pk, should_cancel, collect) is None:
+        if not self._for_each_page(collection_pk, should_cancel, collect):
             return None
         return items
 
-    def _fetch_medias(self, collection_pk, should_cancel=None, on_page=None):
+    def _for_each_page(self, collection_pk, should_cancel, on_page):
         """collection_medias() yerine sayfa sayfa indirir: kilit sayfalar
-        arasında bırakılır ve iptal denetlenir. İptalde eksik liste değil None
-        döner, böylece yarım listeyle silme yapılamaz."""
+        arasında bırakılır ve iptal denetlenir. Yalnızca tüm sayfalar geldiyse
+        True döner, böylece yarım listeyle silme yapılamaz. Ham sayfalar
+        saklanmaz."""
         client = self._client
-        medias, max_id = [], ""
+        max_id, seen = "", set()
         while True:
             if should_cancel and should_cancel():
-                return None
+                return False
             with self._lock:
                 page, max_id = client.collection_medias_v1_chunk(
                     collection_pk, max_id=max_id)
-            medias.extend(page)
-            if page and on_page:
+            if page:
                 on_page(page)
             if not page or not max_id:
-                return medias
+                return True
+            _remember(seen, max_id)
             time.sleep(_PAGE_GAP)
 
     def remove_medias(self, media_pks, collection_pk=None,
@@ -183,7 +220,7 @@ class InstagramService:
         """Gönderileri bir koleksiyona ekler; eski koleksiyonlarında da kalırlar.
         Sonuç sözlüğü remove_medias ile aynıdır, removed_ids yerine added_ids."""
         if not self._is_user_collection(target_pk):
-            raise ValueError("Bu koleksiyona gönderi eklenemez.")
+            raise AppError("Bu koleksiyona gönderi eklenemez.")
         client = self._client
         result = self._for_each(
             media_pks, lambda pk: client.media_save(pk, int(target_pk)),
@@ -204,7 +241,7 @@ class InstagramService:
                 with self._lock:
                     ok = action(pk)
                 if not ok:
-                    raise RuntimeError("Instagram isteği reddetti.")
+                    raise AppError("Instagram isteği reddetti.")
                 result["done_ids"].append(pk)
                 consecutive = 0
             except Exception as exc:
@@ -214,8 +251,13 @@ class InstagramService:
                 consecutive += 1
             if on_progress:
                 on_progress(done, result["total"])
-            if consecutive >= _MAX_CONSECUTIVE_FAILURES:
+            if (consecutive >= _MAX_CONSECUTIVE_FAILURES
+                    or isinstance(result["error"], _STOP_NOW)):
                 break
+            if done < result["total"]:
+                time.sleep(random.uniform(0, self._write_gap))
+        logger.info("Toplu işlem bitti: %d/%d, %d hata", len(result["done_ids"]),
+                    result["total"], result["failed"])
         return result
 
     def delete_collection(self, collection_pk, on_progress=None, should_cancel=None):
@@ -225,15 +267,14 @@ class InstagramService:
         instagrapi'de hazır bir metod olmadığından Instagram'ın özel API'sine
         doğrudan istek atılır."""
         if not self._is_user_collection(collection_pk):
-            raise ValueError("Bu koleksiyon silinemez.")
+            raise AppError("Bu koleksiyon silinemez.")
 
-        medias = self._fetch_medias(collection_pk, should_cancel)
-        if medias is None:
+        pks = []
+        if not self._for_each_page(collection_pk, should_cancel,
+                                   lambda page: pks.extend(str(m.pk) for m in page)):
             return {"total": 0, "removed_ids": [], "failed": 0,
                     "cancelled": True, "error": None, "deleted": False}
-        result = self.remove_medias(
-            [str(m.pk) for m in medias], None, on_progress, should_cancel
-        )
+        result = self.remove_medias(pks, None, on_progress, should_cancel)
         result["deleted"] = False
 
         if should_cancel and should_cancel():
@@ -248,7 +289,7 @@ class InstagramService:
                     self._client.with_default_data({})
                 )
             if response.get("status") != "ok":
-                raise RuntimeError("Instagram koleksiyonu silmeyi reddetti.")
+                raise AppError("Instagram koleksiyonu silmeyi reddetti.")
             result["deleted"] = True
         except Exception as exc:
             logger.warning("Koleksiyon silinemedi: %s", collection_pk, exc_info=True)
