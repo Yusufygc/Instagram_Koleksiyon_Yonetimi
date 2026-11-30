@@ -3,7 +3,8 @@ import logging
 
 from PySide6.QtCore import QSettings
 
-from .app_paths import app_settings
+from .account_store import account_key
+from .app_paths import app_settings, read_json_list
 
 logger = logging.getLogger(__name__)
 
@@ -16,17 +17,11 @@ class CollectionListStore:
         self._settings = settings or app_settings()
 
     def load(self, username, name):
-        raw = self._settings.value(self._key(username, name), "", type=str)
-        if not raw:
-            return []
         try:
-            ids = json.loads(raw)
-            if not isinstance(ids, list):
-                raise ValueError("liste değil")
+            return read_json_list(self._settings, self._key(username, name))
         except ValueError:
             logger.warning("Koleksiyon listesi okunamadı: %s", name, exc_info=True)
             return []
-        return [str(pk) for pk in ids]
 
     def save(self, username, name, ids):
         # JSON metni: QSettings tek öğeli listeyi metin olarak geri verebilir.
@@ -37,4 +32,4 @@ class CollectionListStore:
 
     @staticmethod
     def _key(username, name):
-        return name + "/" + username.strip().casefold()
+        return name + "/" + account_key(username)

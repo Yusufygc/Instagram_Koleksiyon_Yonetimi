@@ -4,6 +4,7 @@ INSTAGRAMKOLEKSIYON_HOME ayarlıysa (derleme denemesi, elle sınama) uygulama
 yalıtık çalışır: veri ve ayarlar o klasöre gider, kayıt defterine, kayıtlı
 giriş bilgisine ve gerçek oturum dosyasına dokunulmaz."""
 
+import json
 import os
 import sys
 
@@ -30,6 +31,17 @@ def get_user_data_dir(app_name=APP_NAME):
         app_dir = os.path.join(base, app_name)
     os.makedirs(app_dir, exist_ok=True)
     return app_dir
+
+
+def read_json_list(settings, key: str) -> list[str]:
+    """Ayarda JSON metni olarak duran liste; kayıt yoksa boş, bozuksa ValueError."""
+    raw = settings.value(key, "", type=str)
+    if not raw:
+        return []
+    items = json.loads(raw)
+    if not isinstance(items, list):
+        raise ValueError("liste değil")
+    return [str(item) for item in items]
 
 
 def app_settings():

@@ -1,7 +1,7 @@
 import json
 import logging
 
-from .app_paths import app_settings
+from .app_paths import app_settings, read_json_list
 
 logger = logging.getLogger(__name__)
 
@@ -22,17 +22,11 @@ class AccountStore:
         self._settings = settings or app_settings()
 
     def names(self):
-        raw = self._settings.value(_NAMES, "", type=str)
-        if not raw:
-            return []
         try:
-            names = json.loads(raw)
-            if not isinstance(names, list):
-                raise ValueError("liste değil")
+            return read_json_list(self._settings, _NAMES)
         except ValueError:
             logger.warning("Hesap listesi okunamadı", exc_info=True)
             return []
-        return [str(name) for name in names]
 
     def find(self, username):
         """Listedeki yazımıyla hesap adı; yoksa None."""
