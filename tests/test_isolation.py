@@ -41,7 +41,7 @@ class IsolationTests(unittest.TestCase):
     def test_saved_login_is_not_read(self):
         with mock.patch("keyring.get_password",
                         side_effect=AssertionError("kasa okundu")):
-            self.assertEqual(CredentialsStore().load(), ("", "", False))
+            self.assertEqual(CredentialsStore().take_legacy_username(), "")
 
     def test_session_next_to_the_app_is_left_alone(self):
         legacy = os.path.join(self.root, "session.json")
@@ -49,7 +49,7 @@ class IsolationTests(unittest.TestCase):
             file.write('{"app_username": "ayse"}')
         with mock.patch("sys.argv", [os.path.join(self.root, "main.py")]):
             store = SessionStore()
-            store.clear()
+            store.clear("ayse")
         with open(legacy, encoding="utf-8") as file:
             self.assertEqual(file.read(), '{"app_username": "ayse"}')
 
