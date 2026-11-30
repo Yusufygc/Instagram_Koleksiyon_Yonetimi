@@ -99,7 +99,7 @@ class UpdateBridgeTests(unittest.TestCase):
                 bridge = self.make(found=found)
                 with mock.patch("backend.workers.logger"):
                     bridge.startupCheck()
-                    self.assertTrue(pump(lambda: self.service.checks
+                    self.assertTrue(pump(lambda bridge=bridge: self.service.checks
                                          and bridge.state == "idle"))
                 self.assertFalse(bridge.dialogOpen)
 

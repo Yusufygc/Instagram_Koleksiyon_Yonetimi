@@ -141,7 +141,7 @@ class DownloadTests(unittest.TestCase):
         for error, expected in (
                 (requests.ConnectionError(), requests.ConnectionError),
                 (requests.exceptions.ChunkedEncodingError(), AppError)):
-            def broken(url, **kwargs):
+            def broken(url, error=error, **kwargs):
                 raise error
             with self.assertRaises(expected) as caught:
                 DownloadService(broken).download(video(), self.folder)
