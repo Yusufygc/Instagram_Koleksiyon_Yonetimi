@@ -6,7 +6,11 @@ Uygulamanın Windows işletim sisteminde bağımsız (standalone) bir masaüstü
 
 ## 1. PyInstaller ile Derleme (`build_exe.bat`)
 
-Uygulama kodları ve bağlı varlıklar `build_exe.bat` betiği ile paketlenir:
+Uygulama kodları ve bağlı varlıklar `build_exe.bat` betiği ile paketlenir. PyInstaller `requirements.txt` içinde değildir, ayrıca kurulmalıdır:
+
+```powershell
+.\venv\Scripts\python.exe -m pip install pyinstaller==6.22.3
+```
 
 ```bat
 venv\Scripts\pyinstaller.exe main.py ^
@@ -20,6 +24,7 @@ venv\Scripts\pyinstaller.exe main.py ^
   --hidden-import PySide6.QtQuickControls2 ^
   --hidden-import PySide6.QtMultimedia ^
   --hidden-import PySide6.QtNetwork ^
+  --hidden-import PySide6.QtSvg ^
   --hidden-import keyring.backends.Windows ^
   --noconfirm
 ```
@@ -28,6 +33,8 @@ venv\Scripts\pyinstaller.exe main.py ^
 * **Kritik Gizli İçe Aktarmalar (`hidden-import`):**
   - QML modülleri dinamik yüklendiğinden `PySide6.QtQuickControls2`, `QtMultimedia` ve `QtNetwork` açıkça eklenmelidir.
   - Windows anahtarlık desteği için `keyring.backends.Windows` mutlaka dahil edilmelidir.
+  - `assets/icons/` altındaki SVG ikonlar için `PySide6.QtSvg` gerekir. İkonlar `--add-data "assets;assets"` ile paketlenir.
+* **Durum:** SVG ikonlar ve sonraki değişikliklerden sonra paketlenmiş `.exe` henüz denenmedi ([[bilinen-sinirlar|Bilinen Sınırlar]]).
 
 ---
 
@@ -62,4 +69,5 @@ Derleme ve kurulum süreçlerinde üretilen tüm geçici ve nihai ikili dosyalar
 ## 4. İlgili Dokümanlar
 * [[mimari|Sistem Mimarisi]]
 * [[ocr-ve-medya|OCR ve Medya İşleme Boru Hattı]]
+* [[testler|Testler ve Doğrulama]]
 * [[rules|Geliştirme ve Commit Kuralları]]
