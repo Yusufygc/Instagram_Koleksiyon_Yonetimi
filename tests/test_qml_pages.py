@@ -13,6 +13,7 @@ from PySide6.QtQml import QQmlApplicationEngine, QQmlEngine, QQmlExpression
 from PySide6.QtTest import QTest
 
 from backend.account_store import AccountStore
+from backend.errors import AppError
 from backend.download_service import media_files
 from backend.instagram_service import SessionExpired
 from backend.qml_bridge import Backend
@@ -276,7 +277,7 @@ class StartupTests(WindowTestCase):
         self.assertEqual((self.instagram.logins, self.instagram.resumes), ([], []))
 
     def test_failed_start_is_tried_once_and_accounts_stay_listed(self):
-        failing = FakeInstagram(login_error=RuntimeError("olmadı"))
+        failing = FakeInstagram(login_error=AppError("olmadı"))
         with self.assertLogs("backend.workers", "WARNING"):
             self.start_with(failing)
         wait(600)
@@ -287,7 +288,7 @@ class StartupTests(WindowTestCase):
         self.assertFalse(self.current("loginBusy"))
 
     def test_start_error_is_visible_in_the_minimum_window(self):
-        failing = FakeInstagram(login_error=RuntimeError("olmadı"))
+        failing = FakeInstagram(login_error=AppError("olmadı"))
         with self.assertLogs("backend.workers", "WARNING"):
             self.start(failing, env_username="",
                        accounts=("bir", "iki", "uc", "dort"))
@@ -335,7 +336,7 @@ class AccountMenuTests(WindowTestCase):
         self.assertEqual(self.instagram.collection_loads, 2)
 
     def test_failed_switch_stays_and_explains(self):
-        self.instagram.account_errors["mehmet"] = RuntimeError("olmadı")
+        self.instagram.account_errors["mehmet"] = AppError("olmadı")
         with self.assertLogs("backend.workers", "WARNING"):
             self.switch_to("mehmet")
         self.assertEqual((self.js("stack.depth"), self.page("account")), (2, "ayse"))
@@ -370,7 +371,7 @@ class AccountMenuTests(WindowTestCase):
         self.assertEqual(self.page("accountNames.join()"), "mehmet,ayse,can")
 
     def test_failed_add_stays_on_the_form(self):
-        self.instagram.account_errors["can"] = RuntimeError("olmadı")
+        self.instagram.account_errors["can"] = AppError("olmadı")
         self.page("addAccount()")
         wait(400)
         with self.assertLogs("backend.workers", "WARNING"):
