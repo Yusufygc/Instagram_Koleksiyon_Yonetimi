@@ -18,6 +18,11 @@ Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instag
 | `test_collection_list_store.py` | Sabitleme ve gizleme listelerinin hesap başına saklanması |
 | `test_download_service.py` | Dosya adları, yarım dosya bırakmama, üzerine yazmama, hata mesajları (sahte `requests` yanıtı) |
 | `test_download_folder_store.py` | Varsayılan ve seçilen indirme klasörü |
+| `test_update_service.py` | Güncellemenin güvenlik kuralları (sahte ağ) |
+| `test_update_bridge.py` | Güncelleme durumları, engelde yeniden deneme, kapanışta iptal |
+| `test_release_packaging.py` | Kararlı exe sabitleri, özet kapısı, kurulum betiği, iş akışları, `release.py` |
+| `test_build_verify.py` | Denemenin yalıtımı ve gerçek kurulum kaydının korunması (sahte `winreg`) |
+| `test_isolation.py`, `test_selftest.py` | Yalıtık çalışma ve paket öz sınaması |
 | `test_errors.py` | Kullanıcıya gösterilen hata mesajları |
 | `test_qml_bridge.py` | Sonuç teslimi, iptal, tek seferde tek yazma işlemi, özet mesajları |
 | `test_qml_pages.py` | Gerçek QML sayfaları: otomatik giriş, sayfalı yükleme, arama, sıralama, seçim, ekleme, sabitleme, gizleme, indirme, dar pencereye sığma |
@@ -28,6 +33,8 @@ Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instag
 ---
 
 ## 2. Test Yazarken Dikkat Edilecekler
+* `main.qml` yükleyen testler `updateBridge` bağlam özelliğini sahte servisle vermelidir; testler GitHub'a istek göndermez.
+* CI `pytest` kullanır (`pytest.ini`); `unittest` komutu da çalışır. Lint: `ruff check .`
 * Sahte veriler gerçek türleri taklit etmelidir. Kimliği kısa metin veren sahte veri, uzun sayısal kimliklerin QML'de bozulmasını gizlemişti. Kimlik davranışı `BigIdClient` ile (gerçek `instagrapi` ayrıştırıcısı) sınanır.
 * `Backend` kurulurken sahte `credentials_store` ve `list_store` verilmelidir; aksi halde test gerçek kayıt defterine yazar.
 * `Backend` kurulurken sahte `folder_store` ve `download_service` de verilmelidir; aksi halde test ağa çıkar veya gerçek İndirilenler klasörüne yazar.
