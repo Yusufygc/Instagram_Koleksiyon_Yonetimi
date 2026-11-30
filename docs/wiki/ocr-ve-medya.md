@@ -43,6 +43,10 @@ Canlı video üzerinde doğrudan piksel seçimi yapılamaz. Bu sebeple iki aşam
  - Kesişim koordinatları normalize edilerek extract_text metoduna gönderilir.
 ```
 
+### 2.3. Geç Gelen Sonuçlar ve Geçici Dosya
+* Her tarama ve kare yakalama isteği bir istek numarası taşır. Önizleme kapanır veya başka gönderiye geçilirse eski sonuç yok sayılır ([[backend-servisleri|köprü sinyalleri]]).
+* Yeni kare yakalanınca önceki geçici dosya silinir; son kare `%TEMP%` altında kalır.
+
 ---
 
 ## 3. Letterbox ve Kesişim Matematiği
