@@ -17,6 +17,8 @@ Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının 
 | **`CollectionListStore`** | `backend/collection_list_store.py` | Sabitlenen (`pins`) ve gizlenen (`hidden`) koleksiyon kimliklerini hesap başına `QSettings`'te saklar; Instagram'a istek göndermez. Anahtar girişte yazılan kullanıcı adıdır: e-posta ile girişte ayrı liste oluşur. |
 | **`DownloadService`** | `backend/download_service.py` | Gönderi dosyalarını diske indirir. Qt'den bağımsızdır. |
 | **`DownloadFolderStore`** | `backend/download_folder_store.py` | İndirme klasörünü `QSettings`'te saklar; varsayılan İndirilenler içinde `Instagram`. |
+| **`update_service` / `UpdateBridge`** | `backend/update_service.py`, `backend/update_bridge.py` | Yeni sürüm denetimi, doğrulamalı indirme, kurulumu başlatma ([[guncelleme-sistemi]]). |
+| **`app_paths`** | `backend/app_paths.py` | Veri klasörü ve ayar deposu; yalıtık çalışma. Tüm `QSettings` depoları `app_settings()` kullanmalıdır. |
 | **`friendly_message`** | `backend/errors.py` | Teknik hataları, sonraki adımı söyleyen Türkçe mesajlara çevirir. |
 | **`Worker`** | `backend/workers.py` | `QThreadPool` üzerinde arka planda çağrı çalıştıran genel amaçlı `QRunnable` sarmalayıcısı. |
 
