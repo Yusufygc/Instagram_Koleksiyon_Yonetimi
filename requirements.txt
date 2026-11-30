@@ -1,7 +1,7 @@
-PySide6==6.7.2
-instagrapi==3.0.13
-pillow==12.3.0
-python-dotenv==1.0.1
+PySide6==6.12.0
+instagrapi==3.2.24
+pillow==13.0.0
+python-dotenv==1.2.4
 keyring==25.7.0
 pytesseract==0.3.13
 requests==2.34.2

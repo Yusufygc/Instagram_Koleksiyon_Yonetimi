@@ -176,7 +176,7 @@ class VersionAndWorkflowTests(unittest.TestCase):
     def test_release_workflow_cannot_skip_the_gate(self):
         workflow = read(".github", "workflows", "release.yml")
         for text in ("python build_installer.py", '"v*"', "--check-tag",
-                     "--verify-tag", "contents: write", 'python-version: "3.10.11"',
+                     "--verify-tag", "contents: write", 'python-version: "3.13.17"',
                      "-c requirements-lock.txt", "python -m pytest",
                      "python -m ruff check"):
             self.assertIn(text, workflow)

@@ -18,13 +18,13 @@ jobs:
       PYTHONIOENCODING: utf-8
       TAG: ${{ github.ref_name }}  # betiğe doğrudan gömülmez: komut enjeksiyonu olmasın
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
-          python-version: "3.10.11"  # yerelle aynı: exe özeti Python sürümüne bağlıdır
+          python-version: "3.13.17"  # yerelle aynı: exe özeti Python sürümüne bağlıdır
           cache: pip
           cache-dependency-path: requirements-lock.txt
 
