@@ -4,6 +4,10 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-11-30] CHORE | İlk GitHub CI çalışması
+- `test` işinde tek hata: bir test dosyayı kodlama belirtmeden açıyordu; `cp1252` makinede Türkçe harf yazılamadı. Uygulama kodunda aynı hata yok. Düzeltme sonrası `test` geçti.
+- `audit` işi başarısız kalıyor; ayrıntı ve gerekçe [[bilinen-sinirlar]] sayfasında. İş akışı gevşetilmedi.
+
 ## [2026-11-30] FEAT | Çoklu hesap ve hesaplar arası geçiş
 - Hesap menüsü, hesap ekleme/kaldırma, şifresiz geçiş. Her hesabın oturumu ayrı şifreli dosyada; şifreler hesap başına kasada.
 - Karar: hesap başına oturum saklanır (her geçişte şifreyle giriş reddedildi). Geçişte şifre sorulmaz; gizlilik sonucu [[bilinen-sinirlar]] sayfasında.
