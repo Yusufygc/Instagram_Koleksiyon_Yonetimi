@@ -164,6 +164,17 @@ def start_menu_dir_for(app_name: str) -> Path:
     return Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / app_name
 
 
+# Eski sürümden kalmış gibi yerleştirilen dosyalar: yükseltme bunları silmeli.
+STALE_FILES = ("_internal/eski_modul.pyc", "_internal/eski_paket-0.0.0.dist-info/METADATA")
+
+
+def plant_stale_files(target: Path) -> None:
+    for name in STALE_FILES:
+        path = target / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("eski surum", encoding="utf-8")
+
+
 def installer_check(installer: Path, iss_file: Path, app_name: str, exe_name: str) -> CheckResult:
     """Kurulum dosyasını geçici klasöre sessizce kurar, exe'yi açar, kaldırıcıyı da çalıştırır."""
     app_id = read_app_id(iss_file)
@@ -187,6 +198,19 @@ def installer_check(installer: Path, iss_file: Path, app_name: str, exe_name: st
         if proc.returncode != 0:
             return CheckResult(False, f"Kurulum çıkış kodu {proc.returncode} (günlük: {log})")
 
+        # Yükseltme: aynı yere yeniden kurulunca eski sürümün dosyaları kalmamalı.
+        plant_stale_files(target)
+        upgrade = subprocess.run(
+            [str(installer), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER",
+             f"/DIR={target}", f"/LOG={log}"],
+            capture_output=True, timeout=300, check=False,
+        )
+        if upgrade.returncode != 0:
+            return CheckResult(False, f"Yükseltme çıkış kodu {upgrade.returncode}")
+        leftovers = [name for name in STALE_FILES if (target / name).exists()]
+        if leftovers:
+            return CheckResult(False, f"Yükseltmeden sonra eski sürüm kalıntısı: {', '.join(leftovers)}")
+
         installed_exe = target / exe_name
         if not installed_exe.is_file():
             return CheckResult(False, f"Kurulan exe bulunamadı: {installed_exe}")
@@ -208,7 +232,7 @@ def installer_check(installer: Path, iss_file: Path, app_name: str, exe_name: st
             return CheckResult(False, f"Kaldırıcı başlatılamadı: {exc}")
         if removal.returncode != 0:
             return CheckResult(False, f"Kaldırıcı çıkış kodu {removal.returncode}")
-        return CheckResult(True, "sessiz kurulum, exe açılışı ve kaldırıcı başarılı")
+        return CheckResult(True, "sessiz kurulum, kalıntısız yükseltme, exe açılışı ve kaldırıcı başarılı")
     finally:
         try:
             restore_registration(app_id, saved, start_menu)
