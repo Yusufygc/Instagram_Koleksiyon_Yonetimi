@@ -175,6 +175,18 @@ class WindowTestCase(unittest.TestCase):
         self.addCleanup(self.close, self.backend, self.engine, self.window)
         wait(600)
 
+    def sign_in(self):
+        """Giriş yapar. Sayfaya geçiş için bekler, sonra koleksiyon listesi
+        gerçekten gelene kadar bekler: yavaş makinede sabit süre yetmez."""
+        self.backend.login("ayse", "gizli", False)
+        wait(600)
+        for _ in range(500):
+            if self.js("typeof collections !== 'undefined' && collections.length > 0",
+                       self.js("stack.currentItem")):
+                return
+            wait(20)
+        self.fail("Koleksiyon listesi gelmedi")
+
     def close(self, backend, engine, window):
         backend._instagram.release.set()
         backend.shutdown()
@@ -211,8 +223,7 @@ class RealMediaIdTests(WindowTestCase):
 
     def setUp(self):
         self.start(RealIdInstagram())
-        self.backend.login("ayse", "gizli", False)
-        wait(600)
+        self.sign_in()
         self.js("openCollection(collections[1])", self.js("stack.currentItem"))
         wait(600)
         self.media = self.js("stack.currentItem")
@@ -299,8 +310,7 @@ class StartupTests(WindowTestCase):
 class AccountMenuTests(WindowTestCase):
     def setUp(self):
         self.start(accounts=("mehmet",))
-        self.backend.login("ayse", "gizli", False)
-        wait(600)
+        self.sign_in()
         self.instagram.logins.clear()
 
     def page(self, code):
@@ -400,8 +410,7 @@ class PageTests(WindowTestCase):
     def setUp(self):
         self.start()
         # LoginPage girişten sonra koleksiyon sayfasını açar
-        self.backend.login("ayse", "gizli", False)
-        wait(600)
+        self.sign_in()
         self.page = self.js("stack.currentItem")
 
     def open_media_page(self):
