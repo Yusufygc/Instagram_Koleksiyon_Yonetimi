@@ -27,6 +27,7 @@ Sistem birbirinden kesin sınırlarla ayrılmış üç temel katmandan meydana g
 │   - InstagramService + InstagramClient (instagrapi)    │
 │   - OcrService (Tesseract OCR & FFmpeg motoru)         │
 │   - DownloadService + DownloadFolderStore (indirme)    │
+│   - update_service (yeni sürüm, doğrulamalı indirme)   │
 │   - CredentialsStore (İşletim sistemi Keyring)         │
 │   - SessionStore (session.json oturum yönetimi)        │
 │   - CollectionListStore (sabitleme ve gizleme)         │
@@ -48,6 +49,8 @@ Sistem birbirinden kesin sınırlarla ayrılmış üç temel katmandan meydana g
 * İşlem tamamlandığında veya hata oluştuğunda Qt sinyal-slot mekanizmasıyla ana arayüz (GUI) iş parçacığı güvenle uyarılır.
 * Uzun işlemler (gönderi indirme, çıkarma, silme, ekleme) sayfa veya gönderi arasında iptal edilebilir. Aynı anda tek yazma işlemi çalışır.
 * `CredentialsStore` ve `CollectionListStore` ayar saklamak için `QSettings` kullanır.
+* `UpdateBridge`, güncelleme için ikinci köprüdür ([[guncelleme-sistemi|Güncelleme Sistemi]]).
+* `INSTAGRAMKOLEKSIYON_HOME` ayarlıysa uygulama yalıtık çalışır (`backend/app_paths.py`); derleme denemeleri bunu kullanır.
 * `main.py`, pencereyi `window_placement.py` ile ana ekranın ortasına yerleştirir.
 
 ### 2.3. Merkezi Tasarım ve Tema Sistemi
