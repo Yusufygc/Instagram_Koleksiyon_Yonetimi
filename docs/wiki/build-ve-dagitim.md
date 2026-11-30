@@ -59,7 +59,7 @@ Gerekçe: Python, PyInstaller veya bağımlılık yükseltmesi, simge, başlatı
 `build_verify.py` denenen uygulamayı `INSTAGRAMKOLEKSIYON_HOME` ile yalıtık çalıştırır: veri ve ayarlar geçici klasöre gider; kayıt defterindeki ayarlar, kayıtlı giriş bilgisi ve gerçek oturum dosyası kullanılmaz, güncelleme denetimi yapılmaz, `.env` değerleri aktarılmaz.
 
 * **Öz sınama:** paketteki tüm QML dosyalarını ve video altyapısını yükler. Klasör penceresi bileşeni silinmiş bir pakette bunu bildirdiği denendi. Gerçek video oynatma ve klasör penceresinin açılması denenmez.
-* **Kurulum denemesi:** geçici klasöre sessizce kurar, exe'yi açar, kaldırıcıyı çalıştırır. Gerçek kurulumla aynı `AppId` kullanıldığı için kullanıcının kurulum kaydı ve Başlat menüsü kısayolu yedeklenip her durumda geri yazılır.
+* **Kurulum denemesi:** geçici klasöre sessizce kurar, eski sürüm dosyaları yerleştirip üzerine yeniden kurar (kalırsa deneme başarısız), exe'yi açar, kaldırıcıyı çalıştırır. Gerçek kurulumla aynı `AppId` kullanıldığı için kullanıcının kurulum kaydı ve Başlat menüsü kısayolu yedeklenip her durumda geri yazılır.
 
 ---
 
@@ -72,6 +72,9 @@ Gerekçe: Python, PyInstaller veya bağımlılık yükseltmesi, simge, başlatı
 * İsteğe bağlı Tesseract OCR ve FFmpeg kurulumu (`winget`). **Sessiz kurulumda (güncelleme ve deneme) çalışmaz.**
 * `/SILENT` güncellemesinden sonra uygulama yeniden açılır; `/VERYSILENT` denemede açılmaz.
 * Kaldırıcı `%LOCALAPPDATA%` altındaki kullanıcı verisini silmez.
+* **Güncellemede kalıntı kalmaz (`[InstallDelete]`):** Inno yalnızca üzerine yazdığı için `{app}\_internal` yeni dosyalardan önce silinir. Silme yalnızca klasörde uygulamanın exe'si varsa yapılır; yabancı klasörün korunduğu gerçek kurulumla denendi. Eski QML önbelleği de silinir (derleme denemesi bu makinedeki önbelleği de siler). Uygulama QML disk önbelleğini kapalı tutar (`QML_DISABLE_DISK_CACHE`).
+* **`_internal` içine kullanıcı dosyası yazılmamalıdır:** her güncellemede silinir. Oturum, tercihler, kayıtlı giriş ve inen gönderiler başka yerdedir ve korunur.
+* Kurulum silme adımından sonra yarıda kalırsa uygulama açılmaz; kurulum dosyası yeniden çalıştırılmalıdır.
 * `LICENSE` ve üçüncü taraf lisans bildirimi henüz yok.
 
 ---
