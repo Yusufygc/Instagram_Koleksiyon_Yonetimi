@@ -19,7 +19,8 @@ Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının 
 | **`DownloadFolderStore`** | `backend/download_folder_store.py` | İndirme klasörünü `QSettings`'te saklar; varsayılan İndirilenler içinde `Instagram`. |
 | **`update_service` / `UpdateBridge`** | `backend/update_service.py`, `backend/update_bridge.py` | Yeni sürüm denetimi, doğrulamalı indirme, kurulumu başlatma ([[guncelleme-sistemi]]). |
 | **`app_paths`** | `backend/app_paths.py` | Veri klasörü ve ayar deposu; yalıtık çalışma. Tüm `QSettings` depoları `app_settings()` kullanmalıdır. |
-| **`friendly_message`** | `backend/errors.py` | Teknik hataları, sonraki adımı söyleyen Türkçe mesajlara çevirir. |
+| **`friendly_message` / `AppError`** | `backend/errors.py` | Teknik hataları, sonraki adımı söyleyen Türkçe mesajlara çevirir. Yalnızca `AppError` metni aynen gösterilir; uygulamanın kullanıcıya göstereceği hatalar bu sınıfla fırlatılır. |
+| **`configure_logging`** | `backend/log_setup.py` | `uygulama.log` dosyasını kurar (veri klasörü, 1 MB × 3). Adreslerin sorgu kısmını ve `instagrapi`'nin yazdığı yanıt gövdesini gizler. |
 | **`Worker`** | `backend/workers.py` | `QThreadPool` üzerinde arka planda çağrı çalıştıran genel amaçlı `QRunnable` sarmalayıcısı. |
 
 ---
@@ -48,9 +49,10 @@ Instagram özel API ve GraphQL uç noktalarıyla etkileşime girer:
   - **Uyarı:** `instagrapi` geçerli bir oturum görünce kullanıcı adını ve şifreyi denetlemez. Bu yüzden sahip denetimi kaldırılmamalıdır. Aynı kullanıcı adı için geçerli oturum varken şifre yine denetlenmez.
 * **Kimlikler metindir:** Gönderi ve koleksiyon kimlikleri servisten `str` olarak çıkmalıdır. QML sayıları yaklaşık 16 basamaktan sonra yuvarlar; `instagrapi` ise gönderi kimliğini 19 basamaklı sayı olarak verir.
 * **Koleksiyon türleri:** Yalnızca `ALL_MEDIA_AUTO_COLLECTION` ve `MEDIA` listelenir. Ürün koleksiyonu istenmez, çünkü sayısal olmayan bir kimlikte `instagrapi` tüm kaydedilenleri döndürür.
-* **Gönderi indirme (`medias`, `delete_collection`):** Sayfa sayfa indirilir; kilit her sayfada ayrı alınır ve sayfalar arasında iptal denetlenir. İptalde yarım liste yerine `None` döner, bu yüzden yarım listeyle silme yapılmaz.
-* **Listeleme (`collections`):** `instagrapi.collections()` hata olduğunda eksik listeyi sessizce döndürdüğü ve tür/kapak bilgisini attığı için `collections/list/` sayfalaması serviste yapılır. Yanıtta kapak yoksa `cover_for` ilk gönderi sayfasından alır (koleksiyon başına bir ek istek, aralarında 0,5 sn).
-* **Çıkarma (`remove_medias`):** Tekli ve toplu çıkarmanın ortak yoludur. Art arda 3 hatada durur. Sayısal olmayan (otomatik) koleksiyon kimliği API'ye gönderilmez.
+* **İstemci (`_new_client`):** Her istemci API isteklerine (10, 25) sn zaman aşımı koyar; `instagrapi` kendisi koymaz ve takılan istek kilidi tutardı. `with_challenge_flow` kapalıdır, yoksa doğrulama kodu konsoldan (`input()`) istenir. Zaman aşımı yalnızca `private` oturumundadır.
+* **Gönderi indirme (`medias`, `delete_collection`):** `_for_each_page` sayfa sayfa indirir; kilit her sayfada ayrı alınır ve sayfalar arasında iptal denetlenir. Yalnızca tüm sayfalar geldiyse tamamlanmış sayılır, bu yüzden yarım listeyle silme yapılmaz. Ham sayfalar saklanmaz. Sunucu aynı imleci tekrar verirse (`collections` dahil) `AppError` ile durur.
+* **Listeleme (`collections`):** `instagrapi.collections()` hata olduğunda eksik listeyi sessizce döndürdüğü ve tür/kapak bilgisini attığı için `collections/list/` sayfalaması serviste yapılır. Yanıtta kapak yoksa `cover_for` ilk gönderi sayfasından alır (koleksiyon başına bir ek istek, aralarında 0,5 sn). İstek, önbellek yazımı ve okuması aynı kilit altındadır: "Tüm gönderiler" kimliği her hesapta aynı olduğu için kilit dışı yazım eski hesabın kapağını yenisine taşıyordu.
+* **Çıkarma (`remove_medias`):** Tekli ve toplu çıkarmanın ortak yoludur. Art arda 3 hatada; hız sınırı, doğrulama veya oturum hatasında (`_STOP_NOW`) ilk hatada durur. Yazma istekleri arasında kütüphanenin 1 sn'sine ek 0-2 sn rastgele bekleme vardır. Zaman aşımı veya bağlantı hatasıyla biten özet, son isteğin uygulanmış olabileceğini söyler. Sayısal olmayan (otomatik) koleksiyon kimliği API'ye gönderilmez.
 * **Ekleme (`add_medias`):** `media_save` ile gönderileri hedef koleksiyona ekler; yalnızca `MEDIA` türü hedef kabul edilir. Durma ve iptal kuralları `remove_medias` ile ortaktır (`_for_each`). Gerçek hesapta henüz denenmemiştir.
 * **Koleksiyon Silme (`delete_collection`):** Tek bir uç nokta bulunmadığından tüm medyalar önce `media_unsave` ile Kaydedilenler'den çıkarılır, sonra `collections/{id}/delete/` isteği gönderilir. Hata veya iptal varsa koleksiyon silinmez.
   - **Uyarı:** Yalnızca `MEDIA` türü silinebilir. Otomatik "Tüm gönderiler" koleksiyonu bütün kaydedilenleri döndürdüğü için onu silmeye çalışmak her şeyi kayıtlardan çıkarır.
@@ -79,6 +81,7 @@ Instagram özel API ve GraphQL uç noktalarıyla etkileşime girer:
 * Gönderi adıyla başlayan benzersiz `.part` dosyasına yazılıp `os.rename` ile adlandırılır. `rename` Windows'ta var olan dosyayı ezmez.
 * **Uyarı:** `requests` hataları `OSError` alt sınıfıdır; `except` sırası değişirse ağ hatası "Klasöre yazılamadı" olarak bildirilir.
 * `download_many` art arda 3 hatada durur.
+* `USER_AGENT` buradadır; `OcrService` de bunu kullanır.
 
 ### 2.6. `CollectionListStore` (`backend/collection_list_store.py`)
 * `load(kullanıcı, ad)` ve `save(kullanıcı, ad, kimlikler)`; `ad` olarak `pins` ve `hidden` kullanılır.
