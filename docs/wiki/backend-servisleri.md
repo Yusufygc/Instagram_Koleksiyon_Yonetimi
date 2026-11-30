@@ -12,8 +12,9 @@ Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının 
 | **`InstagramService`** | `backend/instagram_service.py` | `instagrapi` istemcisini sarar. Giriş, koleksiyon listeleme, medya çekme ve silme operasyonlarını yürütür. |
 | **`InstagramClient`** | `backend/instagram_client.py` | `instagrapi.Client` alt sınıfı; yalnızca giriş anahtarı isteğini düzeltir (3.2.3+ sürümüne geçilince silinecek). |
 | **`OcrService`** | `backend/ocr_service.py` | Tesseract OCR ve FFmpeg motorlarını yönetir. Görsel ve video karelerinden metin tanır. |
-| **`CredentialsStore`** | `backend/credentials_store.py` | İşletim sistemi anahtarlığı (`keyring` - Windows Credential Locker) ile kullanıcı adı/şifreyi güvenle saklar. |
-| **`SessionStore`** | `backend/session_store.py` | Instagram oturumunun (`session.json`) disk kalıcılığını yönetir ve dosyayı şifreler (DPAPI). |
+| **`AccountStore`** | `backend/account_store.py` | Eklenen hesap adları ve son kullanılan hesap (`QSettings`). Şifre ve oturum tutmaz. |
+| **`CredentialsStore`** | `backend/credentials_store.py` | Hatırlanan şifreleri hesap başına Windows Credential Locker'da (`keyring`) tutar. |
+| **`SessionStore`** | `backend/session_store.py` | Her hesabın Instagram oturumunu ayrı, şifreli dosyada (DPAPI) tutar. |
 | **`CollectionListStore`** | `backend/collection_list_store.py` | Sabitlenen (`pins`) ve gizlenen (`hidden`) koleksiyon kimliklerini hesap başına `QSettings`'te saklar; Instagram'a istek göndermez. Anahtar girişte yazılan kullanıcı adıdır: e-posta ile girişte ayrı liste oluşur. |
 | **`DownloadService`** | `backend/download_service.py` | Gönderi dosyalarını diske indirir. Qt'den bağımsızdır. |
 | **`DownloadFolderStore`** | `backend/download_folder_store.py` | İndirme klasörünü `QSettings`'te saklar; varsayılan İndirilenler içinde `Instagram`. |
@@ -30,12 +31,12 @@ Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının 
 `main.py` içinde `engine.rootContext().setContextProperty("backend", backend)` olarak bağlanır.
 
 * **Sinyaller:** Ortak bir hata sinyali yoktur; her işlemin kendi sonuç ve hata sinyali vardır.
-  - Oturum: `loggedIn()`, `loginFailed(str)`, `loggedOut()`
+  - Oturum ve hesaplar: `loggedIn()`, `loginFailed(str)`, `loggedOut()` (geçerli hesap kaldırıldı), `accountsChanged()`, `switchStarted(ad)`, `switchFailed(ad, mesaj, şifre_gerekli)`. Slotlar: `accounts()`, `currentAccount()`, `lastAccount()`, `login(ad, şifre, hatırla)`, `switchAccount(ad)`, `logout()`. Giriş, geçiş ve kaldırma sürerken yenisi ve toplu işlem başlamaz; toplu işlem sürerken bunlar başlamaz. Eski hesabın geç gelen koleksiyon listesi atılır.
   - Listeleme: `collectionsLoaded(list)`, `collectionsFailed(str)`, `coverLoaded(id, url)`
-  - Gönderiler: `mediasPage(id, list)` (gelen her sayfa), `mediasLoaded(id, list)` (sonda tam liste), `mediasFailed(id, str)`. Sayfalar `_delivered` ile taşınır ve iptal arayüz iş parçacığında denetlenir. Sayfa yalnızca kendi koleksiyon kimliğini kabul eder. Yeni `loadMedias`, `cancelMediaLoad()` veya çıkış önceki yüklemeyi durdurur; iptal edilen yükleme sinyal göndermez.
+  - Gönderiler: `mediasPage(id, list)` (gelen her sayfa), `mediasLoaded(id, list)` (sonda tam liste), `mediasFailed(id, str)`. Sayfalar `_delivered` ile taşınır ve iptal arayüz iş parçacığında denetlenir. Sayfa yalnızca kendi koleksiyon kimliğini kabul eder. Yeni `loadMedias`, `cancelMediaLoad()`, hesap geçişi veya kaldırma önceki yüklemeyi durdurur; iptal edilen yükleme sinyal göndermez.
   - Çıkarma, silme ve ekleme: `removalStarted(başlık, not)`, `removalProgress(done, total)`, `removalFinished(id, özet)`. `id` işlemi başlatan sayfanın koleksiyonudur. Ekleme özetinde `removedIds` boştur, eklenen sayı `addedCount` alanındadır. Aynı anda tek işlem çalışır; `cancelRemoval()` ile iptal edilir. İşlem başlarken kapak istekleri durur; eksik kapaklar sonraki yenilemede istenir.
   - Sabitleme ve gizleme (slot): `loadPins()`, `setPinned(id, bool)`, `loadHidden()`, `setHidden(id, bool)`; hepsi güncel listeyi döndürür. Silinen koleksiyon iki listeden de çıkarılır.
-  - Tek indirme: `downloadMedia(gönderi)` → `downloadFinished(kimlik, başarı, mesaj)`; `isDownloading(kimlik)`. Toplu işlemlerden bağımsızdır; aynı gönderi ikinci kez başlatılmaz. Çıkış ve kapanış iptal eder; `shutdown` yarım dosyalar silinsin diye en çok 6 sn bekler (okuma zaman aşımı 5 sn).
+  - Tek indirme: `downloadMedia(gönderi)` → `downloadFinished(kimlik, başarı, mesaj)`; `isDownloading(kimlik)`. Toplu işlemlerden bağımsızdır; aynı gönderi ikinci kez başlatılmaz. Hesap kaldırma ve kapanış iptal eder; hesap geçişi etmez. `shutdown` yarım dosyalar silinsin diye en çok 6 sn bekler (okuma zaman aşımı 5 sn).
   - Toplu indirme: `downloadMedias(gönderiler, id)` diğer toplu işlemlerle aynı sinyalleri ve "tek seferde tek işlem" kuralını kullanır; özette `kind="download"`, `removedIds` boştur.
   - Klasör (slot): `downloadFolder()`, `setDownloadFolder(file adresi)`, `openDownloadFolder()` (başarıda boş metin, aksi halde hata).
   - OCR: `textRecognized(istek, metin)`, `videoFrameCaptured(istek, url)`, `ocrFailed(istek, mesaj)`. İstek numarası eşleşmeyen sonuç yok sayılır.
@@ -54,18 +55,21 @@ Instagram özel API ve GraphQL uç noktalarıyla etkileşime girer:
 * **Ekleme (`add_medias`):** `media_save` ile gönderileri hedef koleksiyona ekler; yalnızca `MEDIA` türü hedef kabul edilir. Durma ve iptal kuralları `remove_medias` ile ortaktır (`_for_each`). Gerçek hesapta henüz denenmemiştir.
 * **Koleksiyon Silme (`delete_collection`):** Tek bir uç nokta bulunmadığından tüm medyalar önce `media_unsave` ile Kaydedilenler'den çıkarılır, sonra `collections/{id}/delete/` isteği gönderilir. Hata veya iptal varsa koleksiyon silinmez.
   - **Uyarı:** Yalnızca `MEDIA` türü silinebilir. Otomatik "Tüm gönderiler" koleksiyonu bütün kaydedilenleri döndürdüğü için onu silmeye çalışmak her şeyi kayıtlardan çıkarır.
-* **Çıkış (`logout`):** Sunucu oturumunu kapatmayı dener ve yerel oturum dosyasını her durumda siler. Köprü ayrıca kayıtlı giriş bilgisini unutur.
+* **Hesap geçişi:** `login` önce hesabın kayıtlı oturumunu yükler; `resume` şifre göndermeden yalnızca oturumu `account_info` ile doğrular. Oturum yoksa veya reddedilirse `SessionExpired` verir; ağ hatası aynen yükselir. İstemci yalnızca başarıda değişir (`_activate`) ve eski hesabın sunucu oturumu kapatılmaz.
+  - **Uyarı:** Çok istekli işlemler istemciyi başta bir kez alır (`client = self._client`); yoksa hesap değişince sayfalar iki hesaptan karışır.
+* **Hesabı kaldırma (`logout`):** Geçerli hesabın sunucu oturumunu kapatmayı dener ve yerel oturum dosyasını her durumda siler. Köprü kayıtlı şifreyi ve listedeki adı da siler; diğer hesaplar ve sabitleme/gizleme listeleri kalır.
 * Paylaşılan `Client` erişimi bir `threading.Lock` ile sıraya alınır.
 
 ### 2.3. `CredentialsStore` (`backend/credentials_store.py`)
-* Kullanıcı adı ve şifreyi açık metin (plain text) olarak saklamak yerine Python `keyring` kütüphanesini kullanarak Windows Credential Locker üzerinde güvenle saklar.
-* Güvenli anahtarlık erişilemezse güvenli bir geri çekilme (fallback) sağlar.
+* Şifreler hesap adıyla `keyring` üzerinden Windows Credential Locker'da durur. Kayıtlı şifre yalnızca süresi dolan oturumu yenilemek için kullanılır.
+* Depo okunamaz veya yazılamazsa uyarı kaydedilir ve şifre hatırlanmadan devam edilir.
+* `take_legacy_username` tek hesaplı sürümün `username` ayarını bir kez verip siler; şifre aynı adla kasada kalır.
 
 ### 2.4. `SessionStore` (`backend/session_store.py`)
-* `instagrapi` istemcisinin oturum durumunu, çerezlerini ve cihaz profillerini `%LOCALAPPDATA%\InstagramKoleksiyonYoneticisi\session.json` dosyasında saklar ve buradan yükler (`get_settings` / `set_settings`). Düz metin diske yazılmaz.
-* **Şifreleme:** Dosya `DPAPI1` başlığı ve Windows DPAPI (`backend/dpapi.py`) ile şifrelenmiş JSON içerir. Anahtarı Windows, oturum açmış kullanıcıya bağlı yönetir. Dosya uzantısı `.json` kalsa da içeriği metin değildir. Yazım geçici dosya üzerinden yapılır.
-* **Eski dosyalar:** Açılışta şifresiz oturum yerinde şifrelenir. Uygulama klasöründeki eski kopya, şifreli dosya veri klasöründe hazır olduktan sonra silinir. Şifreleme başarısız olursa hiçbir dosya silinmez.
-* Oturumun sahibi (küçük harfe çevrilmiş kullanıcı adı) aynı dosyada `app_username` anahtarında tutulur. Sahibi olmayan veya okunamayan dosya yüklenmez; eski sürümün oturumu bu yüzden bir kez tam girişle yenilenir.
+* `instagrapi` istemcisinin oturum durumu, çerezleri ve cihaz profili hesap başına `%LOCALAPPDATA%\InstagramKoleksiyonYoneticisi\sessions\<özet>.session` dosyasında durur (`get_settings` / `set_settings`). Dosya adı hesap adının özetidir. Her hesap kendi cihaz kimliğini korur. Düz metin diske yazılmaz.
+* **Şifreleme:** Dosya `DPAPI1` başlığı ve Windows DPAPI (`backend/dpapi.py`) ile şifrelenmiş JSON içerir. Anahtarı Windows, oturum açmış kullanıcıya bağlı yönetir. Yazım geçici dosya üzerinden yapılır.
+* **Eski dosyalar:** Tek hesaplı sürümün `session.json` dosyası açılışta şifrelenip sahibinin dosyasına taşınır (`migrated_owner`); sahibi bilinmeyen oturum silinir. Hesap oturumu varken uygulama klasöründeki eski kopya hesap olarak geri getirilmez, silinir. Şifreleme başarısız olursa hiçbir dosya silinmez.
+* Oturumun sahibi (küçük harfe çevrilmiş kullanıcı adı) dosyanın içinde `app_username` anahtarında da tutulur ve yüklerken denetlenir; başka hesabın dosyası kopyalansa bile yüklenmez.
 * Dosyayı `Program Files` yerine kullanıcının yerel veri dizininde barındırarak Windows yazma izni kısıtlamalarını önler.
 * DPAPI yalnızca Windows'ta vardır. Başka sistemde oturum kaydedilemez ve giriş hata verir.
 
