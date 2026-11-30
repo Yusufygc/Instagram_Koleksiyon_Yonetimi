@@ -4,6 +4,7 @@ import os
 import sys
 
 from . import dpapi
+from .app_paths import get_user_data_dir, is_isolated
 
 logger = logging.getLogger(__name__)
 
@@ -12,19 +13,6 @@ _OWNER_KEY = "app_username"
 
 # Şifreli dosyayı eski sürümlerin düz JSON dosyasından ayırır.
 _MAGIC = b"DPAPI1\n"
-
-
-def get_user_data_dir(app_name="InstagramKoleksiyonYoneticisi"):
-    """İşletim sistemine uygun kullanıcı veri dizinini döndürür ve klasörü oluşturur."""
-    if sys.platform == "win32":
-        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    elif sys.platform == "darwin":
-        base = os.path.expanduser("~/Library/Application Support")
-    else:
-        base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
-    app_dir = os.path.join(base, app_name)
-    os.makedirs(app_dir, exist_ok=True)
-    return app_dir
 
 
 class SessionStore:
@@ -38,7 +26,8 @@ class SessionStore:
         self.path = os.path.join(storage_dir, filename)
 
         base_dir = os.path.dirname(os.path.abspath(sys.argv[0]))
-        self._legacy_path = os.path.join(base_dir, filename)
+        # Yalıtık çalışmada uygulama klasöründeki gerçek oturuma dokunulmaz.
+        self._legacy_path = None if is_isolated() else os.path.join(base_dir, filename)
         self._migrate()
 
     def exists(self):
@@ -47,7 +36,7 @@ class SessionStore:
     def clear(self):
         """Oturum dosyasını siler. Eski konumdaki kopya da silinir, yoksa
         sonraki açılışta oturum geri taşınır."""
-        for path in (self.path, self._legacy_path):
+        for path in filter(None, (self.path, self._legacy_path)):
             try:
                 os.remove(path)
             except FileNotFoundError:
@@ -107,7 +96,7 @@ class SessionStore:
         klasöründeki eski kopyayı siler. Şifreli kopya yazılamazsa hiçbir
         dosya silinmez."""
         try:
-            has_legacy = os.path.isfile(self._legacy_path) and not (
+            has_legacy = bool(self._legacy_path) and os.path.isfile(self._legacy_path) and not (
                 os.path.exists(self.path)
                 and os.path.samefile(self.path, self._legacy_path))
             source = self.path if os.path.exists(self.path) else (
