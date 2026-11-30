@@ -3,7 +3,7 @@
 Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instagram'a istek göndermez, gerçek oturum dosyasına ve kayıt defterine yazmaz.
 
 ```powershell
-.\venv\Scripts\python.exe -m unittest discover tests
+.\venv\Scripts\python.exe -m pytest -q
 ```
 
 ---
