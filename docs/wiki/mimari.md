@@ -29,7 +29,8 @@ Sistem birbirinden kesin sınırlarla ayrılmış üç temel katmandan meydana g
 │   - DownloadService + DownloadFolderStore (indirme)    │
 │   - update_service (yeni sürüm, doğrulamalı indirme)   │
 │   - CredentialsStore (İşletim sistemi Keyring)         │
-│   - SessionStore (session.json oturum yönetimi)        │
+│   - SessionStore (hesap başına şifreli oturum)         │
+│   - AccountStore (eklenen hesaplar)                    │
 │   - CollectionListStore (sabitleme ve gizleme)         │
 │   - errors (kullanıcıya gösterilen hata mesajları)     │
 └────────────────────────────────────────────────────────┘
@@ -48,7 +49,8 @@ Sistem birbirinden kesin sınırlarla ayrılmış üç temel katmandan meydana g
 * Tüm bu ağır işler `QThreadPool.globalInstance()` üzerinde çalışan [[backend-servisleri|Worker (QRunnable)]] iş parçacıklarıyla asenkronize edilir.
 * İşlem tamamlandığında veya hata oluştuğunda Qt sinyal-slot mekanizmasıyla ana arayüz (GUI) iş parçacığı güvenle uyarılır.
 * Uzun işlemler (gönderi indirme, çıkarma, silme, ekleme) sayfa veya gönderi arasında iptal edilebilir. Aynı anda tek yazma işlemi çalışır.
-* `CredentialsStore` ve `CollectionListStore` ayar saklamak için `QSettings` kullanır.
+* `AccountStore`, `CredentialsStore`, `CollectionListStore` ve `DownloadFolderStore` ayar saklamak için `app_settings()` kullanır.
+* Aynı anda tek hesap bağlıdır; geçiş yeni bir istemciyi kayıtlı oturumla hazırlayıp başarıda değiştirir.
 * `UpdateBridge`, güncelleme için ikinci köprüdür ([[guncelleme-sistemi|Güncelleme Sistemi]]).
 * `INSTAGRAMKOLEKSIYON_HOME` ayarlıysa uygulama yalıtık çalışır (`backend/app_paths.py`); derleme denemeleri bunu kullanır.
 * `main.py`, pencereyi `window_placement.py` ile ana ekranın ortasına yerleştirir.
