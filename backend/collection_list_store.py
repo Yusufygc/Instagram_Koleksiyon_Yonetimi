@@ -3,6 +3,8 @@ import logging
 
 from PySide6.QtCore import QSettings
 
+from .app_paths import app_settings
+
 logger = logging.getLogger(__name__)
 
 
@@ -11,7 +13,7 @@ class CollectionListStore:
     "hidden"). Yalnızca bu bilgisayarda saklanır; Instagram'a istek gitmez."""
 
     def __init__(self, settings: QSettings = None):
-        self._settings = settings or QSettings("InstagramKoleksiyonYoneticisi", "Ayarlar")
+        self._settings = settings or app_settings()
 
     def load(self, username, name):
         raw = self._settings.value(self._key(username, name), "", type=str)
