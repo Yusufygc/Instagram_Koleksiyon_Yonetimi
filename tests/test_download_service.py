@@ -147,7 +147,7 @@ class DownloadTests(unittest.TestCase):
             self.assertNotIn("Klasöre", str(caught.exception))
 
     def test_unwritable_folder_has_its_own_message(self):
-        with open(self.folder, "w") as file:
+        with open(self.folder, "w", encoding="utf-8") as file:
             file.write("klasör değil")
         with self.assertRaisesRegex(RuntimeError, "Klasöre yazılamadı"):
             self.service.download(video(), self.folder)
