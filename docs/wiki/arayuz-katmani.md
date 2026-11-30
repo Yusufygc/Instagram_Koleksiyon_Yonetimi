@@ -20,6 +20,7 @@ qml/
 │   ├── PreviewDialog.qml    # Gönderi detayı, açıklama, indirme, OCR aksiyonları
 │   ├── ConfirmDialog.qml    # Silme, çıkarma ve çıkış için ortak onay
 │   ├── CollectionPickerDialog.qml  # Eklenecek hedef koleksiyonu seçme
+│   ├── UpdateDialog.qml     # Yeni sürüm teklifi, indirme ve kurulum durumu
 │   └── RemovalDialog.qml    # Toplu işlem (çıkarma/silme/ekleme/indirme) ilerlemesi ve özeti
 └── components/
     ├── MediaViewer.qml      # Fotoğraf, video, carousel ve alan seçici
