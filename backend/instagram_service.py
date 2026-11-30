@@ -191,7 +191,7 @@ class InstagramService:
             return {"total": 0, "removed_ids": [], "failed": 0,
                     "cancelled": True, "error": None, "deleted": False}
         result = self.remove_medias(
-            [m.pk for m in medias], None, on_progress, should_cancel
+            [str(m.pk) for m in medias], None, on_progress, should_cancel
         )
         result["deleted"] = False
 
@@ -243,7 +243,8 @@ class InstagramService:
     def _media_dict(self, m):
         cover = self._cover_url(m)
         return {
-            "id": m.pk,
+            # Metin olmalı: QML sayıları 19 basamaklı kimliği yuvarlar.
+            "id": str(m.pk),
             "caption": m.caption_text or "",
             "username": m.user.username or "",
             "takenAt": m.taken_at.timestamp(),  # paylaşım anı, kaydetme değil
