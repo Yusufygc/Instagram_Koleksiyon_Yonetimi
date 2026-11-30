@@ -16,21 +16,27 @@ Son güncelleme: 2026-11-30.
 ## 2. Gizleme ve Gizlilik
 * Koleksiyon gizleme yalnızca **görünüm** gizlemesidir: PIN veya şifreleme yoktur, uygulamayı kullanan herkes göz düğmesiyle açabilir. Instagram tarafında bir şey değişmez.
 * Sabitleme ve gizleme listeleri girişte yazılan ada göre saklanır. Aynı hesaba e-posta ile girilirse liste boş görünür ve **gizli koleksiyonlar açıkta kalır**.
+* İndirilen dosyalar indirme klasöründe açıkta durur; gizli koleksiyondan inenler de buna dahildir.
 * OCR için yakalanan son video karesi `%TEMP%` altında `ig_ocr_frame_*.png` olarak kalır.
-* `session.json` oturum bilgisini şifrelenmeden tutar.
+* `session.json` Windows kullanıcısına bağlı şifrelenir (DPAPI). Kopyalanan dosya başka bilgisayarda veya kullanıcıda açılmaz. Aynı Windows kullanıcısıyla çalışan başka bir program ise dosyayı çözebilir.
+* `.env` dosyasındaki test parolası düz metindir.
 
 ---
 
 ## 3. Gerçek Hesapta Doğrulanma Durumu
 * **Doğrulanan:** giriş ve koleksiyon listesinin görünmesi.
 * **Henüz doğrulanmayan:** koleksiyon silme, gönderi çıkarma, koleksiyona ekleme (zaten kayıtlı bir gönderide davranış dahil), sayfalı yükleme, otomatik giriş, çıkış, OCR ve video akışları.
+* **İndirme gerçek hesapta denenmedi:** reels dosyalarının sesli ve en yüksek kalitede indiği, süresi dolan adresin davranışı.
+* Klasör seçme penceresi gerçek kullanımda ve paketlenmiş `.exe`'de denenmedi.
 * Ekran okuyucu ve paketlenmiş `.exe` denenmedi.
+* Kimlik yuvarlama hatası düzeltilmeden önce yapılan çıkarma ve ekleme işlemleri Instagram'a yanlış kimlikle gitti. Bu işlemlerin sonucu Instagram'dan kontrol edilmelidir.
 * Toplu yazma işlemleri Instagram hız sınırına takılabilir; işlem art arda 3 hatada durur. Koleksiyona ekleme önce tek gönderiyle denenmelidir.
 
 ---
 
 ## 4. Planlanan veya Kapsam Dışı Bırakılan
-* **İndirme (sonraki aşama):** önizlemede tek gönderi ve seçim modunda toplu indirme. Listedeki dosya adresleri kullanılacak. Klasör seçimi, ilerleme, iptal ve inmiş dosyayı atlama henüz tasarlanmadı. CSV ve koleksiyon yedeği istenmedi.
+* **İndirme kapsamı dışı:** koleksiyonu tek düğmeyle indirme, koleksiyon alt klasörleri, açıklama veya bilgi dosyası, yalnızca ses, indirme geçmişi, CSV ve koleksiyon yedeği.
+* Uygulama zorla kapatılırsa veya veri çok yavaş akarken kapatılırsa indirme klasöründe `.part` dosyası kalabilir. Adı gönderinin dosya adıyla başlar; elle silinebilir.
 * **Taşıma:** gönderiyi bir koleksiyondan çıkarıp kaydedilenlerde tutma desteklenmiyor; yalnızca ekleme var.
 * **İki adımlı doğrulama:** kod girişi yok.
 * Tarih sıralaması paylaşım tarihine göredir; kaydetme tarihi verisi yoktur.
@@ -38,7 +44,7 @@ Son güncelleme: 2026-11-30.
 ---
 
 ## 5. Kod Kuralı Borcu
-`session_store.py` ve `credentials_store.py` içinde, [[rules|kuralların]] yasakladığı sessiz `except ... pass` blokları daha önceden beri duruyor.
+`credentials_store.py` içinde, [[rules|kuralların]] yasakladığı sessiz `except ... pass` blokları daha önceden beri duruyor.
 
 ---
 
