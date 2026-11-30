@@ -192,4 +192,6 @@ Projenin tüm mimari kararları, servis detayları, OCR boru hattı ve geliştir
 
 ## Lisans
 
-Bu proje kişisel ve eğitim amaçlı kullanım için geliştirilmiştir.
+Tüm hakları saklıdır; koşullar [LICENSE](LICENSE) dosyasındadır. Birlikte gelen bileşenler kendi lisanslarındadır: [Üçüncü Taraf Bildirimleri](THIRD_PARTY_NOTICES.txt). Bu proje kişisel ve eğitim amaçlı kullanım için geliştirilmiştir.
+
+**Resmi olmayan API:** Uygulama Instagram'a, Instagram'ın veya Meta'nın desteklemediği özel API üzerinden bağlanır. Bu kullanım Instagram koşullarına aykırı sayılabilir; hesabınız geçici veya kalıcı olarak kısıtlanabilir. Risk size aittir.
