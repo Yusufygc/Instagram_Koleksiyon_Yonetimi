@@ -31,7 +31,7 @@ Dialog {
 
             Label {
                 text: root.title
-                font.pixelSize: 20
+                font.pixelSize: Theme.fontHeading
                 Layout.fillWidth: true
             }
 
@@ -252,7 +252,7 @@ Dialog {
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.bold: true
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fontSmall
                     color: Theme.textMuted
                     Layout.fillWidth: true
                 }
@@ -371,7 +371,7 @@ Dialog {
                 Label {
                     text: "Tanınan Metin"
                     font.bold: true
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                     color: Theme.textMuted
                     Layout.fillWidth: true
                 }
