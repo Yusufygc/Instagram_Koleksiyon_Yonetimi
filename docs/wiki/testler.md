@@ -42,6 +42,7 @@ Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instag
 * `Backend` kurulurken sahte `folder_store` ve `download_service` de verilmelidir; aksi halde test ağa çıkar veya gerçek İndirilenler klasörüne yazar.
 * `openDownloadFolder` başarılı olursa gerçek Gezgin penceresi açar; testler yalnızca açılamayan bir yol kullanır.
 * `SessionStore` testleri geçici klasör kullanır.
+* Sayfa testlerinde arka plan sonucu sabit süreyle beklenmez; `settle()` görevler arayüze ulaşana ve sayfa geçişi bitene kadar bekler. Bir görevi test bilerek bekletiyorsa `settle(held=1)` kullanılır. Kalan `wait(ms)` çağrıları yerleşim, pencere animasyonu, elle yayılan sinyal ve "bir şey olmadı" denetimi içindir.
 * `InstagramService` yazma testleri `_write_gap = 0` verir; aksi halde istekler arası rastgele beklenir.
 * QML sayfa testleri pencere açmadan çalışır; tuş testleri `QTest` ile yapılır.
 
