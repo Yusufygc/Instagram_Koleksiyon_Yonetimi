@@ -111,6 +111,7 @@ class UpdateBridge(QObject):
     @Slot()
     def startupCheck(self):
         """Pencere çizildikten sonra; güncel sürümde ve hatada sessizdir."""
+        self._service.cleanup_downloads()  # denetim kapalı olsa da
         if self._state != "idle" or not self._service.update_check_allowed():
             return
         self._manual = False
