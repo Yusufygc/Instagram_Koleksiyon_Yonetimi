@@ -2,6 +2,15 @@
 import requests
 from instagrapi import exceptions as ig
 
+# Instagram sınır koyduğunda gelen hatalar.
+RATE_LIMITED = (ig.PleaseWaitFewMinutes, ig.RateLimitError, ig.ClientThrottledError,
+                ig.FeedbackRequired)
+
+
+class AppError(Exception):
+    """Uygulamanın kendi ürettiği, metni kullanıcıya aynen gösterilen hata."""
+
+
 _MESSAGES = (
     (ig.ChallengeRequired,
      "Instagram doğrulama istiyor. Telefon uygulamasından veya tarayıcıdan "
@@ -11,8 +20,7 @@ _MESSAGES = (
      "henüz desteklemiyor."),
     (ig.BadPassword,
      "Instagram girişi reddetti. Kullanıcı adını ve şifreni kontrol et."),
-    ((ig.PleaseWaitFewMinutes, ig.RateLimitError, ig.ClientThrottledError,
-      ig.FeedbackRequired),
+    (RATE_LIMITED,
      "Instagram istekleri geçici olarak sınırladı. Birkaç dakika bekleyip "
      "tekrar dene."),
     (ig.LoginRequired,
@@ -27,7 +35,6 @@ def friendly_message(exc):
     for types, message in _MESSAGES:
         if isinstance(exc, types):
             return message
-    # Uygulamanın kendi ürettiği hatalar zaten Türkçedir.
-    if type(exc) in (RuntimeError, ValueError) and str(exc):
+    if isinstance(exc, AppError):
         return str(exc)
     return f"Beklenmeyen bir hata oluştu. Tekrar dene. (Ayrıntı: {type(exc).__name__})"
