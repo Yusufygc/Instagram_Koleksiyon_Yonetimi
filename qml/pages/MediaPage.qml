@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import ".."
 import "../components"
@@ -18,6 +19,7 @@ Page {
     property var medias: []
     property string query: ""
     property int sortMode: 0  // 0: Instagram sırası, 1: yeni paylaşım, 2: eski
+    property string noticeText: ""
     property bool selectMode: false
     property var selected: ({})  // id -> true
     // Liste tamamlanmadan sıralanmaz: her yeni sayfa araya girip görünümü kaydırır.
@@ -39,6 +41,41 @@ Page {
             enabled: root.complete && root.medias.length > 0
             onClicked: root.setSelectMode(!root.selectMode)
             Keys.onReturnPressed: clicked()
+        }
+        IconButton {
+            id: folderButton
+            iconName: "download"
+            label: "İndirme klasörü"
+            onClicked: folderMenu.open()
+
+            Menu {
+                id: folderMenu
+                y: folderButton.height
+                width: 320
+                onAboutToShow: folderPathItem.text = backend.downloadFolder()
+
+                MenuItem {
+                    id: folderPathItem
+                    enabled: false
+                    // Uzun yolun sonu (klasör adı) görünür kalsın
+                    contentItem: Label {
+                        text: folderPathItem.text
+                        textFormat: Text.PlainText
+                        elide: Text.ElideMiddle
+                        verticalAlignment: Text.AlignVCenter
+                        color: Theme.textMuted
+                        font.pixelSize: Theme.fontSmall
+                    }
+                }
+                MenuItem {
+                    text: "Klasörü aç"
+                    onTriggered: root.openFolder()
+                }
+                MenuItem {
+                    text: "Klasörü değiştir"
+                    onTriggered: folderDialog.open()
+                }
+            }
         }
         IconButton {
             iconName: "refresh"
@@ -85,6 +122,17 @@ Page {
 
     ListModel { id: rows }
 
+    // Ekrandaki sırayla indirilir
+    function downloadSelected() {
+        backend.downloadMedias(visibleMedias.filter(function(m) {
+            return selected[m.id] === true
+        }), collectionId)
+    }
+
+    function openFolder() {
+        noticeText = backend.openDownloadFolder()
+    }
+
     function setSelectMode(on) {
         selectMode = on
         if (!on) selected = ({})
@@ -127,6 +175,7 @@ Page {
         loading = true
         loadingMore = false
         errorBanner.text = ""
+        noticeText = ""
         backend.loadMedias(collectionId)
     }
 
@@ -142,6 +191,13 @@ Page {
         heading: "Gönderileri Çıkar"
         confirmText: "Çıkar"
         onAccepted: backend.unsaveMedias(Object.keys(root.selected), root.collectionId)
+    }
+
+    FolderDialog {
+        id: folderDialog
+        title: "İndirme klasörünü seç"
+        onAccepted: root.noticeText = "İndirme klasörü: "
+                    + backend.setDownloadFolder(selectedFolder.toString())
     }
 
     CollectionPickerDialog {
@@ -203,14 +259,18 @@ Page {
                 Keys.onReturnPressed: clicked()
             }
             Button {
-                text: "Vazgeç"
+                id: downloadSelectedButton
+                text: "İndir"
                 flat: true
-                onClicked: root.setSelectMode(false)
+                enabled: root.selectedCount > 0
+                onClicked: root.downloadSelected()
                 Keys.onReturnPressed: clicked()
             }
             Button {
                 id: addButton
-                text: "Koleksiyona ekle"
+                // Dar pencerede çubuk sığsın
+                text: root.width < 760 ? "Ekle" : "Koleksiyona ekle"
+                Accessible.name: "Koleksiyona ekle"
                 flat: true
                 visible: root.targets.length > 0
                 enabled: root.selectedCount > 0
@@ -269,6 +329,16 @@ Page {
                 Accessible.name: "Sıralama"
                 onActivated: function(index) { root.sortMode = index }
             }
+        }
+
+        Label {
+            visible: root.noticeText.length > 0
+            text: root.noticeText
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: Theme.textMuted
+            font.pixelSize: Theme.fontSmall
+            Layout.fillWidth: true
         }
 
         RowLayout {
