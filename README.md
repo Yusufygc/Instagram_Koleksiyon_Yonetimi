@@ -122,8 +122,8 @@ cd Instagram_Koleksiyon_Yonetimi
 python -m venv venv
 .\venv\Scripts\activate
 
-# 3. Bağımlılıkları yükleyin
-pip install -r requirements.txt
+# 3. Bağımlılıkları yükleyin (geçişli sürümler kilit dosyasından)
+pip install -r requirements.txt -c requirements-lock.txt
 
 # 4. (İsteğe bağlı) Test giriş bilgileri için .env oluşturun
 copy .env.example .env
