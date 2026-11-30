@@ -10,7 +10,6 @@ Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının 
 | :--- | :--- | :--- |
 | **`Backend` (QmlBridge)** | `backend/qml_bridge.py` | QML'e maruz bırakılan tek nesnedir. Qt sinyalleri/slotları ve iş parçacığı havuzunu yönetir. |
 | **`InstagramService`** | `backend/instagram_service.py` | `instagrapi` istemcisini sarar. Giriş, koleksiyon listeleme, medya çekme ve silme operasyonlarını yürütür. |
-| **`InstagramClient`** | `backend/instagram_client.py` | `instagrapi.Client` alt sınıfı; yalnızca giriş anahtarı isteğini düzeltir (3.2.3+ sürümüne geçilince silinecek). |
 | **`OcrService`** | `backend/ocr_service.py` | Tesseract OCR ve FFmpeg motorlarını yönetir. Görsel ve video karelerinden metin tanır. |
 | **`AccountStore`** | `backend/account_store.py` | Eklenen hesap adları ve son kullanılan hesap (`QSettings`). Şifre ve oturum tutmaz. |
 | **`CredentialsStore`** | `backend/credentials_store.py` | Hatırlanan şifreleri hesap başına Windows Credential Locker'da (`keyring`) tutar. |
@@ -80,11 +79,6 @@ Instagram özel API ve GraphQL uç noktalarıyla etkileşime girer:
 * Gönderi adıyla başlayan benzersiz `.part` dosyasına yazılıp `os.rename` ile adlandırılır. `rename` Windows'ta var olan dosyayı ezmez.
 * **Uyarı:** `requests` hataları `OSError` alt sınıfıdır; `except` sırası değişirse ağ hatası "Klasöre yazılamadı" olarak bildirilir.
 * `download_many` art arda 3 hatada durur.
-
-### 2.6. `InstagramClient` (`backend/instagram_client.py`)
-* `instagrapi.Client` alt sınıfıdır ve yalnızca `password_publickeys` metodunu değiştirir: anahtar `launcher/sync/` adresinden alınır.
-* Anahtar gelmezse istekte oluşan hata türü korunur (bağlantı ve hız sınırı mesajları buna bağlıdır); hata yoksa açıklayıcı bir `RuntimeError` verilir.
-* Geçicidir; ayrıntı için [[bilinen-sinirlar|Bilinen Sınırlar]].
 
 ### 2.6. `CollectionListStore` (`backend/collection_list_store.py`)
 * `load(kullanıcı, ad)` ve `save(kullanıcı, ad, kimlikler)`; `ad` olarak `pins` ve `hidden` kullanılır.
