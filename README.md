@@ -16,7 +16,7 @@ Instagram web arayüzü ve mobil uygulaması, binlerce kaydedilmiş gönderi ara
 
 * **Güvenli Kimlik ve Oturum Yönetimi:**
   * Parolalar düz metin olarak saklanmaz; Windows Credential Locker (**Keyring**) sistemiyle şifrelenir.
-  * Oturum bilgileri (`session.json`) `%LOCALAPPDATA%` altında şifreli saklanır; aynı kullanıcı adıyla girişte, geçerli olduğu sürece oturumu devam ettirir.
+  * Her hesabın oturumu `%LOCALAPPDATA%` altında ayrı ve şifreli saklanır; birden çok hesap eklenip aralarında şifre sorulmadan geçilebilir.
 * **Evrensel Medya Görüntüleyici (`MediaViewer`):**
   * **Fotoğraflar:** Orijinal çözünürlük ve oranda kristal netliğinde gösterim.
   * **Videolar:** Dahili oynat/duraklat kontrolleri ile akıcı video önizlemesi.
@@ -37,7 +37,7 @@ Instagram web arayüzü ve mobil uygulaması, binlerce kaydedilmiş gönderi ara
   * Birden çok gönderiyi seçip indirme, başka koleksiyona ekleme veya tek onayla kaydedilenlerden çıkarma.
   * Reels, video ve fotoğrafları tek tıkla bilgisayara indirme.
   * Büyük koleksiyonlarda gönderiler indikçe gösterilir.
-  * "Beni hatırla" açıkken açılışta otomatik giriş.
+  * Açılışta son kullanılan hesap kayıtlı oturumuyla açılır.
   * Kurulu uygulamada yeni sürüm bildirimi ve doğrulamalı güncelleme.
   * Tüm ağ ve görüntü işlemlerini ana arayüzü kilitlemeden yürüten `QThreadPool` arka plan mimarisi.
 * **Bağımsız Kurulum Sihirbazı:**
@@ -50,7 +50,10 @@ Instagram web arayüzü ve mobil uygulaması, binlerce kaydedilmiş gönderi ara
 
 | İş | Nasıl |
 | :--- | :--- |
-| Otomatik giriş | "Beni hatırla" işaretliyse sonraki açılışta giriş kendiliğinden denenir. |
+| Açılış | Son kullanılan hesap kendiliğinden açılır. |
+| Hesap ekleme | Koleksiyonlar sayfasının üst çubuğunda hesap adı > "Hesap ekle". |
+| Hesap değiştirme | Hesap menüsünden hesabı seç. |
+| Hesabı kaldırma | Hesap menüsü > "Bu hesabı kaldır…". Yalnızca açık hesabın oturumu kapatılır. |
 | Koleksiyon sabitleme | Karttaki iğne düğmesi veya `P`. |
 | Koleksiyon gizleme | Kapağın üstündeki göz düğmesi veya `H`. Gizlileri göstermek için üst çubuktaki göz düğmesi veya `Ctrl+H`. |
 | Koleksiyon silme | Karttaki çöp kutusu veya `Delete`. **İçindeki gönderiler kaydedilenlerden de çıkarılır; geri alınamaz.** |
@@ -179,8 +182,9 @@ Projenin tüm mimari kararları, servis detayları, OCR boru hattı ve geliştir
 * Uygulama tamamen istemci taraflı (client-side) çalışır.
 * Kurulu uygulama açılışta yeni sürüm için GitHub'a tek bir istek gönderir; kimlik bilgisi eklenmez. Güncelleme penceresinden kapatılabilir.
 * Kullanıcı adı, şifre ve oturum bilgileri **kesinlikle** geliştiriciye veya herhangi bir üçüncü taraf sunucuya iletilmez; yalnızca doğrudan Instagram resmi sunucularıyla güvenli HTTPS protokolü üzerinden haberleşir.
-* "Beni hatırla" ile kaydedilen parola Windows Credential Locker'da şifreli tutulur.
-* `session.json` Windows hesabınıza bağlı olarak şifrelenir (DPAPI); başka bilgisayarda veya kullanıcıda açılmaz. Aynı Windows hesabında çalışan başka bir program yine de çözebilir, bu yüzden dosyayı paylaşmayın. "Çıkış yap" dosyayı ve kayıtlı giriş bilgisini siler.
+* "Şifreyi hatırla" ile kaydedilen parola Windows Credential Locker'da şifreli tutulur ve yalnızca süresi dolan oturumu yenilemek için kullanılır.
+* **Hesaplar arasında şifre sorulmaz:** uygulamayı açabilen herkes eklediğiniz tüm hesaplara geçebilir ve gizli koleksiyonlarını açabilir. Ortak bilgisayarda hesabı kaldırın.
+* Oturum dosyaları Windows hesabınıza bağlı olarak şifrelenir (DPAPI); başka bilgisayarda veya kullanıcıda açılmaz. Aynı Windows hesabında çalışan başka bir program yine de çözebilir, bu yüzden dosyaları paylaşmayın. "Bu hesabı kaldır" o hesabın oturum dosyasını ve kayıtlı şifresini siler.
 * İndirilen gönderiler indirme klasöründe şifresiz durur; uygulamadaki koleksiyon gizleme bu dosyaları kapsamaz.
 * `.env` dosyasına yazılan test parolası düz metindir. Bu dosya `.gitignore` kapsamındadır.
 
