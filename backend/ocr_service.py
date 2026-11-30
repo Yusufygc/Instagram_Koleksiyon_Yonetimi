@@ -1,3 +1,5 @@
+import atexit
+import logging
 import os
 import shutil
 import subprocess
@@ -9,6 +11,10 @@ import pytesseract
 import requests
 from PIL import Image
 
+from .errors import AppError
+
+logger = logging.getLogger(__name__)
+
 _USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
 
 # Windows'ta winget/UB-Mannheim installer PATH'e eklese bile mevcut kabuk
@@ -18,13 +24,22 @@ _FALLBACK_TESSERACT_PATHS = [
     r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
 ]
 
-_FALLBACK_FFMPEG_PATHS = [
-    r"C:\ffmpeg\bin\ffmpeg.exe",
-]
-
 # Tesseract küçük/düşük çözünürlüklü kırpımlarda zorlanır; belirli bir
 # genişliğin altındaki seçimleri büyütmek doğruluğu belirgin artırır.
 _MIN_OCR_WIDTH = 700
+# Büyütme ince-uzun kırpımda yüksekliği de çarpar; bellek bununla sınırlanır.
+_MAX_OCR_PIXELS = 8_000_000
+
+_MAX_IMAGE_BYTES = 25 * 1024 * 1024
+
+_TESSERACT_MISSING = (
+    "Tesseract OCR bulunamadı. Kurulu olduğundan ve PATH'te olduğundan emin ol."
+)
+_FFMPEG_MISSING = (
+    "ffmpeg bulunamadı. Videodan kare yakalamak için ffmpeg kurulu olmalı."
+)
+_IMAGE_FAILED = "Görsel indirilemedi. Listeyi yenile (F5)."
+_FRAME_FAILED = "Listeyi yenile (F5) ve tekrar dene."
 
 
 class OcrService:
@@ -35,9 +50,19 @@ class OcrService:
 
     def __init__(self, languages="tur+eng"):
         self._languages = languages
-        self._ffmpeg_cmd = self._resolve_ffmpeg_path()
+        self._ffmpeg_cmd = shutil.which("ffmpeg")
         self._configure_tesseract_path()
         self._last_captured_frame_path = None
+        # Yakalanan kare gönderi içeriğidir; geçici klasörde kalmasın.
+        atexit.register(self._remove_last_frame)
+
+    def _remove_last_frame(self):
+        if self._last_captured_frame_path:
+            try:
+                os.remove(self._last_captured_frame_path)
+            except OSError:
+                pass
+            self._last_captured_frame_path = None
 
     @staticmethod
     def _configure_tesseract_path():
@@ -51,51 +76,25 @@ class OcrService:
             except OSError:
                 continue
 
-    @staticmethod
-    def _resolve_ffmpeg_path():
-        if shutil.which("ffmpeg"):
-            return "ffmpeg"
-        for path in _FALLBACK_FFMPEG_PATHS:
-            try:
-                with open(path, "rb"):
-                    return path
-            except OSError:
-                continue
-        return None
-
-    def is_available(self):
-        try:
-            pytesseract.get_tesseract_version()
-            return True
-        except Exception:
-            return False
-
-    def is_video_capture_available(self):
-        return self._ffmpeg_cmd is not None
-
     def extract_text(self, image_source, x=0.0, y=0.0, w=1.0, h=1.0):
-        """image_source: bir http(s) URL'si veya yerel bir dosya yolu (ör.
+        """image_source: bir https URL'si veya yerel bir dosya yolu (ör.
         capture_video_frame_to_file'ın döndürdüğü yol) olabilir.
         x/y/w/h: görselin genişlik/yüksekliğine göre 0-1 aralığında oran.
         Varsayılanlar (0,0,1,1) görselin tamamını kapsar."""
         image = self._load_source_image(image_source)
         return self._recognize(image, x, y, w, h)
 
-    def extract_text_from_video(self, video_url, position_seconds, x=0.0, y=0.0, w=1.0, h=1.0):
-        """video_url'deki belirtilen saniyedeki kareyi yakalayıp metnini çıkarır."""
+    def extract_text_from_video(self, video_url: str, position_seconds: float) -> str:
+        """video_url'deki belirtilen saniyedeki karenin tamamından metin okur."""
         frame = self._capture_video_frame(video_url, position_seconds)
-        return self._recognize(frame, x, y, w, h)
+        return self._recognize(frame, 0.0, 0.0, 1.0, 1.0)
 
     def capture_video_frame_to_file(self, video_url, position_seconds):
         """Videodan bir kare yakalayıp geçici bir PNG dosyasına kaydeder;
         kullanıcının QML tarafında görüp üzerinde alan seçebilmesi için.
         Önceki yakalanan kareyi (varsa) temizler."""
         frame = self._capture_video_frame(video_url, position_seconds)
-        if self._last_captured_frame_path:
-            try:
-                os.remove(self._last_captured_frame_path)
-            except OSError:
-                pass
+        self._remove_last_frame()
         fd, path = tempfile.mkstemp(suffix=".png", prefix="ig_ocr_frame_")
         os.close(fd)
         frame.save(path)
@@ -105,12 +104,17 @@ class OcrService:
     def _recognize(self, image, x, y, w, h):
         cropped = self._crop(image, x, y, w, h)
         cropped = self._upscale_if_small(cropped)
-        text = pytesseract.image_to_string(cropped, lang=self._languages)
+        try:
+            text = pytesseract.image_to_string(cropped, lang=self._languages)
+        except pytesseract.TesseractNotFoundError as exc:
+            raise AppError(_TESSERACT_MISSING) from exc
         return text.strip()
 
     def _load_source_image(self, source):
-        if source.startswith("http://") or source.startswith("https://"):
+        if source.startswith("https://"):
             return self._download_image(source)
+        if "://" in source and not source.startswith("file://"):
+            raise AppError(_IMAGE_FAILED)
         path = source
         if path.startswith("file:///"):
             path = urllib.parse.unquote(path[8:])
@@ -122,19 +126,28 @@ class OcrService:
 
     def _download_image(self, image_url):
         # Bazı CDN'ler (Instagram dahil) varsayılan requests User-Agent'ını reddedebilir
-        response = requests.get(image_url, headers={"User-Agent": _USER_AGENT}, timeout=15)
-        response.raise_for_status()
-        return Image.open(BytesIO(response.content)).convert("RGB")
+        data = bytearray()
+        with requests.get(image_url, headers={"User-Agent": _USER_AGENT},
+                          timeout=15, stream=True) as response:
+            response.raise_for_status()
+            if not response.url.startswith("https://"):
+                raise AppError(_IMAGE_FAILED)
+            for chunk in response.iter_content(64 * 1024):
+                data += chunk
+                if len(data) > _MAX_IMAGE_BYTES:
+                    raise AppError(_IMAGE_FAILED)
+        return Image.open(BytesIO(data)).convert("RGB")
 
     def _capture_video_frame(self, video_url, position_seconds):
         if not self._ffmpeg_cmd:
-            raise RuntimeError(
-                "ffmpeg bulunamadı. Video karesi yakalamak için ffmpeg kurulu olmalı."
-            )
+            raise AppError(_FFMPEG_MISSING)
+        if not video_url.startswith("https://"):
+            raise AppError(_FRAME_FAILED)
         position_seconds = max(0.0, float(position_seconds))
         cmd = [
             self._ffmpeg_cmd, "-y",
             "-user_agent", _USER_AGENT,
+            "-protocol_whitelist", "https,tls,tcp,crypto",
             "-ss", str(position_seconds),
             "-i", video_url,
             "-frames:v", "1",
@@ -143,12 +156,18 @@ class OcrService:
             "-vcodec", "png",
             "pipe:1",
         ]
-        proc = subprocess.run(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30
-        )
+        try:
+            proc = subprocess.run(
+                cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, timeout=30,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise AppError(_FRAME_FAILED) from exc
         if proc.returncode != 0 or not proc.stdout:
-            stderr_tail = proc.stderr[-400:].decode(errors="replace")
-            raise RuntimeError(f"Video karesi yakalanamadı: {stderr_tail}")
+            # ffmpeg çıktısı imzalı adresi içerir: yalnızca (süzülen) günlüğe gider.
+            logger.warning("ffmpeg kare yakalayamadı: %s",
+                           proc.stderr[-400:].decode(errors="replace"))
+            raise AppError(_FRAME_FAILED)
         return Image.open(BytesIO(proc.stdout)).convert("RGB")
 
     @staticmethod
@@ -162,8 +181,9 @@ class OcrService:
 
     @staticmethod
     def _upscale_if_small(image):
-        if image.width >= _MIN_OCR_WIDTH:
+        scale = min(_MIN_OCR_WIDTH / image.width,
+                    (_MAX_OCR_PIXELS / (image.width * image.height)) ** 0.5)
+        if scale <= 1:
             return image
-        scale = _MIN_OCR_WIDTH / max(image.width, 1)
         new_size = (int(image.width * scale), int(image.height * scale))
         return image.resize(new_size, Image.LANCZOS)
