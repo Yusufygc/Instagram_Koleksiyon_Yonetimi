@@ -4,6 +4,12 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-11-30] FEAT | Çoklu hesap ve hesaplar arası geçiş
+- Hesap menüsü, hesap ekleme/kaldırma, şifresiz geçiş. Her hesabın oturumu ayrı şifreli dosyada; şifreler hesap başına kasada.
+- Karar: hesap başına oturum saklanır (her geçişte şifreyle giriş reddedildi). Geçişte şifre sorulmaz; gizlilik sonucu [[bilinen-sinirlar]] sayfasında.
+- Tek hesaplı sürümün oturumu ve hatırlanan girişi ilk hesap olarak taşınır. `credentials_store.py` içindeki sessiz hata yutmaları kaldırıldı.
+- Gerçek hesaplarla henüz denenmedi.
+
 ## [2026-11-30] FIX | Güncellemede eski sürüm kalıntıları
 - Inno yalnızca üzerine yazdığı için eski modüller ve paket klasörleri kalıyordu (gerçek kurulum denemesiyle doğrulandı). `_internal` artık kurulumdan önce siliniyor.
 - İndirilen eski kurulum dosyaları açılışta siliniyor.
