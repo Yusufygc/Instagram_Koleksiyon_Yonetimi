@@ -11,7 +11,7 @@
 * Biçim `MAJOR.MINOR.PATCH`; etiket `v` önekli. Ön sürümler (`-rc1`) güncelleyici tarafından yok sayılır.
 * Tek kaynak `version.py`. README rozetini `tools/release.py` günceller.
 * Hata düzeltmesi → PATCH, yeni özellik → MINOR, uyumsuz değişiklik → MAJOR.
-* `version.py` şu an `1.0.0`. Araç yalnızca daha büyük sürüm kabul eder; ilk yayın örneğin `1.1.0` olur.
+* Araç yalnızca `version.py` içindekinden büyük sürüm kabul eder.
 
 ---
 
@@ -66,11 +66,19 @@ gh release view v1.1.0
 
 ## 5. Güvenlik Taraması
 
-`pip-audit` ayrı bir iş olarak `ci.yml` içindedir; yayın ona bağlı değildir. Düzeltmesi olmayan bulgu CI'ı kırmızı bırakabilir. İş akışı gevşetilmez; karar sürüm sahibinindir.
+`pip-audit` ayrı bir iş olarak `ci.yml` içindedir ve dağıtılan sürümleri (`requirements-lock.txt`) tarar; yayın ona bağlı değildir. Düzeltmesi olmayan bulgu CI'ı kırmızı bırakabilir. İş akışı gevşetilmez; karar sürüm sahibinindir.
 
 ---
 
-## 6. İlgili Dokümanlar
+## 6. Yayın Kapıları
+
+* Etiketli commit `origin/master` üzerinde değilse yayın ilk adımda durur.
+* Eylemler tam commit özetine sabittir; yükseltirken yeni özet `git ls-remote` ile okunur. Inno Setup sürümü `release.yml` içinde sabittir (çalıştırıcıda kurulu Inno varsa o kullanılır).
+* Paketler henüz karma ile doğrulanmaz (`--require-hashes` ayrı bir kilit düzeni ister).
+
+---
+
+## 7. İlgili Dokümanlar
 * [[build-ve-dagitim|Derleme, Paketleme ve Kurulum]]
 * [[guncelleme-sistemi|Güncelleme Sistemi]]
 * [[testler|Testler ve Doğrulama]]
