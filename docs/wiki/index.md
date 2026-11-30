@@ -22,7 +22,9 @@ Instagram Koleksiyon Yöneticisi projesinin mimarisini, iş mantığını, görs
 ## 3. Özellikler ve Entegrasyonlar
 
 * [[ocr-ve-medya]]: Tesseract OCR metin tanıma, FFmpeg video karesi yakalama, görsel kırpma, Lanczos büyütme ve letterbox kesişim geometrisi.
-* [[build-ve-dagitim]]: `build_exe.bat` ile PyInstaller masaüstü derlemesi, Inno Setup `installer.iss` kurulum sihirbazı ve winget bağımlılık otomasyonu.
+* [[build-ve-dagitim]]: Kararlı exe, `build_installer.py`, yalıtık denemeler ve Inno Setup kurulum sihirbazı.
+* [[surum-yayinlama]]: `tools/release.py`, etiketle GitHub Releases yayını ve geri alma.
+* [[guncelleme-sistemi]]: Uygulama içi güncelleme akışı, güvenlik kuralları ve sınırlar.
 
 ---
 
