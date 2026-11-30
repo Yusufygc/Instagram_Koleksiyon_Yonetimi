@@ -13,12 +13,12 @@ qml/
 ├── utils.js                 # fold(): aramada büyük/küçük harf ve İ/ı farkını yok sayar
 ├── qmldir                   # Theme singleton bildirimi
 ├── pages/
-│   ├── LoginPage.qml        # Giriş, otomatik giriş, şifreyi göster
-│   ├── CollectionsPage.qml  # Kapak görselli grid, arama, sıralama, sabitleme, gizleme, silme, çıkış
+│   ├── LoginPage.qml        # Giriş, kayıtlı hesaplar, hesap ekleme, açılışta son hesap
+│   ├── CollectionsPage.qml  # Kapak görselli grid, hesap menüsü, arama, sıralama, sabitleme, gizleme, silme
 │   └── MediaPage.qml        # Gönderi gridi, arama, sıralama, toplu seçim, indirme klasörü
 ├── dialogs/
 │   ├── PreviewDialog.qml    # Gönderi detayı, açıklama, indirme, OCR aksiyonları
-│   ├── ConfirmDialog.qml    # Silme, çıkarma ve çıkış için ortak onay
+│   ├── ConfirmDialog.qml    # Silme, çıkarma ve hesap kaldırma için ortak onay
 │   ├── CollectionPickerDialog.qml  # Eklenecek hedef koleksiyonu seçme
 │   ├── UpdateDialog.qml     # Yeni sürüm teklifi, indirme ve kurulum durumu
 │   └── RemovalDialog.qml    # Toplu işlem (çıkarma/silme/ekleme/indirme) ilerlemesi ve özeti
@@ -77,7 +77,11 @@ Gönderiyi modal bir diyalog içerisinde açar:
 * `MediaPage` grid modeli yalnızca kimlik tutan bir `ListModel`'dir; delegate veriyi `visibleMedias[index]`'ten okur. Yeni sayfa sona eklenir (`syncRows`), böylece kaydırma ve yüklenmiş görseller korunur.
 
 ### 2.5. Sayfa Davranışları
-* **Otomatik giriş:** "Beni hatırla" açık ve kayıtlı şifre varsa açılışta tek giriş denemesi yapılır. `.env` değerleri yalnızca alanları doldurur.
+* **Açılış:** Son kullanılan hesap kayıtlı oturumuyla bir kez açılmayı dener. `.env` değerleri varsa yalnızca alanlar dolar.
+* **Hesap menüsü:** Koleksiyonlar sayfasının üst çubuğunda; geçerli hesap işaretlidir. "Hesap ekle" ve "Bu hesabı kaldır…" buradadır. Geçiş sürerken kapatılamayan bir pencere eski hesapta işlem yapılmasını engeller.
+* **Hesap ekleme ve yeniden bağlanma:** `LoginPage` `addMode` ile koleksiyonların üstüne açılır; "Vazgeç" veya `Esc` geri döner. Süresi dolan oturumda kullanıcı adı dolu gelir.
+* **Gezinme tek yerde:** `main.qml`, `loggedIn` gelince yığını boşaltıp yeni `CollectionsPage` açar. Sayfalar kendileri sayfa açmaz; her sayfa tek hesaba aittir.
+* Giriş ekranındaki hata şeridi kartın en üstündedir; alttayken kayıtlı hesap listesi onu ekran dışına itiyordu.
 * **Sayfalı yükleme:** İlk sayfada grid açılır. Liste tamamlanana kadar seçim, çıkarma, sıralama ve yenileme kapalıdır; arama açıktır. Yarıda hata olursa gelenler kalır ve bant "Liste eksik yüklendi." der.
 * **Arama ve sıralama:** Gönderiler açıklama ve hesap adında aranır. Tarih sıralaması paylaşım tarihidir; kaydetme tarihi verisi yoktur.
 * **İndirme:** Seçim çubuğundaki "İndir" seçilenleri ekrandaki sırayla indirir. Dar pencerede (`width < 760`) "Koleksiyona ekle" düğmesi "Ekle" yazar. Seçim modundan çıkış "Bitti" veya `Esc` iledir.
