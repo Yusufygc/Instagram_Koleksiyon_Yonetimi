@@ -1,0 +1,275 @@
+import threading
+import time
+import unittest
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest import mock
+
+from backend.instagram_service import InstagramService
+from backend.qml_bridge import removal_summary
+
+
+class FakeClient:
+    page_size = 2
+
+    def __init__(self, media_count=5, failing=(), page_delay=0.0):
+        self.media_count = media_count
+        self.page_delay = page_delay
+        self.fetched_pages = 0
+        self.failing = set(failing)
+        self.unsaved = []
+        self.saved = []
+        self.requests = []
+        self.pages = []
+
+    def collection_medias_v1_chunk(self, pk, max_id=""):
+        time.sleep(self.page_delay)
+        self.fetched_pages += 1
+        start = int(max_id or 0)
+        end = min(start + self.page_size, self.media_count)
+        items = [SimpleNamespace(
+            pk=str(i), caption_text="", image_versions2=None, thumbnail_url=None,
+            media_type=1, code="c", video_url=None, resources=[],
+            user=SimpleNamespace(username=f"hesap{i}"),
+            taken_at=datetime(2026, 1, 1 + i % 28, tzinfo=timezone.utc))
+            for i in range(start, end)]
+        return items, str(end) if end < self.media_count else ""
+
+    def media_unsave(self, pk, collection_pk=None):
+        if pk in self.failing:
+            return False
+        self.unsaved.append((pk, collection_pk))
+        return True
+
+    def media_save(self, pk, collection_pk=None):
+        if pk in self.failing:
+            return False
+        self.saved.append((pk, collection_pk))
+        return True
+
+    def with_default_data(self, data):
+        return data
+
+    def private_request(self, endpoint, data=None, params=None):
+        self.requests.append(endpoint)
+        return self.pages.pop(0) if self.pages else {"status": "ok"}
+
+
+def make_service(client, types=None):
+    service = InstagramService(session_store=object())
+    service._client = client
+    service._collection_types = types if types is not None else {"10": "MEDIA"}
+    return service
+
+
+class DeleteCollectionTests(unittest.TestCase):
+    def test_auto_collection_is_rejected_before_any_removal(self):
+        client = FakeClient()
+        service = make_service(
+            client, {"ALL_MEDIA_AUTO_COLLECTION": "ALL_MEDIA_AUTO_COLLECTION"})
+        for pk in ("ALL_MEDIA_AUTO_COLLECTION", "999"):
+            with self.assertRaises(ValueError):
+                service.delete_collection(pk)
+        self.assertEqual(client.unsaved, [])
+        self.assertEqual(client.requests, [])
+
+    def test_success_removes_all_then_deletes(self):
+        client = FakeClient()
+        result = make_service(client).delete_collection("10")
+        self.assertTrue(result["deleted"])
+        self.assertEqual(len(client.unsaved), 5)
+        self.assertEqual(client.requests, ["collections/10/delete/"])
+        self.assertTrue(removal_summary("delete", result)["success"])
+
+    def test_partial_failure_keeps_collection(self):
+        client = FakeClient(failing={"2"})
+        result = make_service(client).delete_collection("10")
+        self.assertFalse(result["deleted"])
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(client.requests, [])
+        summary = removal_summary("delete", result)
+        self.assertFalse(summary["success"])
+        self.assertIn("Koleksiyon silinmedi", summary["message"])
+
+    def test_cancel_keeps_collection(self):
+        client = FakeClient()
+        result = make_service(client).delete_collection(
+            "10", should_cancel=lambda: len(client.unsaved) >= 2)
+        self.assertTrue(result["cancelled"])
+        self.assertEqual(result["removed_ids"], ["0", "1"])
+        self.assertEqual(client.requests, [])
+
+    def test_cancel_on_empty_collection_keeps_it(self):
+        client = FakeClient(media_count=0)
+        result = make_service(client).delete_collection(
+            "10", should_cancel=lambda: True)
+        self.assertFalse(result["deleted"])
+        self.assertEqual(client.requests, [])
+
+
+class RemoveMediasTests(unittest.TestCase):
+    def test_stops_after_three_consecutive_failures(self):
+        client = FakeClient(failing={"1", "2", "3"})
+        progress = []
+        result = make_service(client).remove_medias(
+            ["0", "1", "2", "3", "4"], "10",
+            on_progress=lambda done, total: progress.append(done))
+        self.assertEqual(result["failed"], 3)
+        self.assertEqual(result["removed_ids"], ["0"])
+        self.assertEqual(progress, [1, 2, 3, 4])
+
+    def test_non_numeric_collection_id_is_not_sent(self):
+        client = FakeClient()
+        make_service(client).remove_medias(["0"], "ALL_MEDIA_AUTO_COLLECTION")
+        self.assertEqual(client.unsaved, [("0", None)])
+
+
+class AddMediasTests(unittest.TestCase):
+    def test_adds_to_target_without_removing_anything(self):
+        client = FakeClient()
+        result = make_service(client).add_medias(["0", "1"], "10")
+        self.assertEqual(client.saved, [("0", 10), ("1", 10)])
+        self.assertEqual(client.unsaved, [])
+        self.assertEqual(result["added_ids"], ["0", "1"])
+        self.assertNotIn("removed_ids", result)
+
+    def test_only_user_collections_accept_posts(self):
+        client = FakeClient()
+        service = make_service(
+            client, {"ALL_MEDIA_AUTO_COLLECTION": "ALL_MEDIA_AUTO_COLLECTION"})
+        for pk in ("ALL_MEDIA_AUTO_COLLECTION", "999", ""):
+            with self.assertRaises(ValueError):
+                service.add_medias(["0"], pk)
+        self.assertEqual(client.saved, [])
+
+    def test_stops_after_three_consecutive_failures(self):
+        client = FakeClient(failing={"1", "2", "3"})
+        with self.assertLogs("backend.instagram_service", "WARNING"):
+            result = make_service(client).add_medias(
+                ["0", "1", "2", "3", "4"], "10")
+        self.assertEqual((result["added_ids"], result["failed"]), (["0"], 3))
+
+    def test_cancel_stops_adding(self):
+        client = FakeClient()
+        result = make_service(client).add_medias(
+            ["0", "1", "2"], "10", should_cancel=lambda: len(client.saved) >= 1)
+        self.assertTrue(result["cancelled"])
+        self.assertEqual(result["added_ids"], ["0"])
+
+
+class CollectionsTests(unittest.TestCase):
+    def test_paginates_and_parses_covers(self):
+        cover = {"image_versions2": {"candidates": [
+            {"width": 10, "height": 10, "url": "small"},
+            {"width": 90, "height": 90, "url": "big"}]}}
+        client = FakeClient()
+        client.pages = [
+            {"items": [{"collection_id": 1, "collection_name": "A",
+                        "collection_type": "MEDIA", "collection_media_count": 2,
+                        "cover_media": cover}],
+             "more_available": True, "next_max_id": "x"},
+            {"items": [{"collection_id": "2", "collection_name": "B",
+                        "collection_type": "MEDIA",
+                        "cover_media_list": [cover]},
+                       {"collection_id": "ALL",
+                        "collection_type": "ALL_MEDIA_AUTO_COLLECTION"}],
+             "more_available": False},
+        ]
+        items = make_service(client).collections()
+        self.assertEqual([c["id"] for c in items], ["1", "2", "ALL"])
+        self.assertEqual([c["cover"] for c in items], ["big", "big", ""])
+        self.assertEqual(items[2]["count"], 0)
+
+    def test_product_collection_is_not_requested_or_listed(self):
+        # Sayısal olmayan kimlikte instagrapi tüm kaydedilenleri döndürür.
+        client = FakeClient()
+        seen = []
+
+        def private_request(endpoint, data=None, params=None):
+            seen.append(params["collection_types"])
+            return {"items": [
+                {"collection_id": "SHOP", "collection_type": "PRODUCT_AUTO_COLLECTION"},
+                {"collection_id": "1", "collection_type": "MEDIA"}]}
+
+        client.private_request = private_request
+        items = make_service(client).collections()
+        self.assertNotIn("PRODUCT", seen[0])
+        self.assertEqual([c["id"] for c in items], ["1"])
+
+
+class PagedFetchTests(unittest.TestCase):
+    def test_medias_returns_every_page(self):
+        medias = make_service(FakeClient(media_count=5)).medias("10")
+        self.assertEqual([m["id"] for m in medias], ["0", "1", "2", "3", "4"])
+
+    def test_each_page_is_reported_in_order(self):
+        pages = []
+        result = make_service(FakeClient(media_count=5)).medias(
+            "10", on_page=lambda page: pages.append([m["id"] for m in page]))
+        self.assertEqual(pages, [["0", "1"], ["2", "3"], ["4"]])
+        self.assertEqual([m["id"] for m in result], ["0", "1", "2", "3", "4"])
+
+    def test_media_carries_account_and_post_time(self):
+        first = make_service(FakeClient(media_count=1)).medias("10")[0]
+        self.assertEqual(first["username"], "hesap0")
+        self.assertEqual(first["takenAt"],
+                         datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp())
+
+    def test_empty_collection_reports_no_page(self):
+        pages = []
+        make_service(FakeClient(media_count=0)).medias("10", on_page=pages.append)
+        self.assertEqual(pages, [])
+
+    def test_cancelled_load_stops_requesting_pages(self):
+        client = FakeClient(media_count=20)
+        result = make_service(client).medias(
+            "10", should_cancel=lambda: client.fetched_pages >= 2)
+        self.assertIsNone(result)
+        self.assertEqual(client.fetched_pages, 2)
+
+    def test_other_calls_run_between_pages(self):
+        client = FakeClient(media_count=40, page_delay=0.05)  # 20 sayfa, ~1 sn
+        service = make_service(client)
+        loader = threading.Thread(target=service.medias, args=("10",))
+        loader.start()
+        time.sleep(0.12)
+        started = time.time()
+        service.cover_for("77")
+        waited = time.time() - started
+        loader.join()
+        self.assertLess(waited, 0.4)
+
+    def test_cancel_while_listing_removes_nothing(self):
+        client = FakeClient(media_count=20)
+        result = make_service(client).delete_collection(
+            "10", should_cancel=lambda: client.fetched_pages >= 2)
+        self.assertTrue(result["cancelled"])
+        self.assertFalse(result["deleted"])
+        self.assertEqual(client.fetched_pages, 2)
+        self.assertEqual((client.unsaved, client.requests), ([], []))
+        message = removal_summary("delete", result)["message"]
+        self.assertNotIn("0/0", message)
+        self.assertIn("Koleksiyon silinmedi", message)
+
+
+class SessionUseTests(unittest.TestCase):
+    def test_login_passes_username_to_session_store(self):
+        store = mock.Mock()
+        with mock.patch("backend.instagram_service.InstagramClient") as client_class:
+            InstagramService(session_store=store).login("ayse", "gizli")
+        client = client_class.return_value
+        store.apply_to.assert_called_once_with(client, "ayse")
+        store.save_from.assert_called_once_with(client, "ayse")
+
+    def test_logout_clears_session_even_if_server_call_fails(self):
+        store = mock.Mock()
+        service = InstagramService(session_store=store)
+        service._client = mock.Mock()
+        service._client.logout.side_effect = RuntimeError("ağ yok")
+        with self.assertLogs("backend.instagram_service", "WARNING"):
+            service.logout()
+        store.clear.assert_called_once_with()
+
+
+if __name__ == "__main__":
+    unittest.main()
