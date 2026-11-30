@@ -38,7 +38,8 @@ Son güncelleme: 2026-11-30.
 * Henüz yayın yok. GitHub derlemesinin onaylı exe özetini vermesi, CI testlerinin GitHub'da geçmesi ve uygulama içi güncellemenin uçtan uca çalışması doğrulanmadı.
 * Derleme makinesinde Akıllı Uygulama Denetimi kapalı; exe'nin SAC açık makinede açılacağı denenmedi.
 * Kurulu paketle gerçek hesapta giriş, video oynatma ve klasör penceresi denenmedi.
-* Eski yönetici kurulumundan geçiş denenmedi.
+* Eski yönetici kurulumundan geçiş denenmedi. Yeni sürüm "yalnızca benim için" kurulursa eski kurulum ayrı bir kalıntı olarak durur.
+* Güncellemede temizlik geçici klasöre yapılan kurulumla denendi; iki gerçek yayın arasında denenmedi.
 * `LICENSE` ve üçüncü taraf lisans bildirimi (Qt/LGPL) yok; yayından önce karar verilmeli.
 
 ---
