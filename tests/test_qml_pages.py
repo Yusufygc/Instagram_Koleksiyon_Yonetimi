@@ -4,6 +4,7 @@ import threading
 import unittest
 
 from qt_app import app  # noqa: F401 - Qt uygulamasini kurar
+from test_account_store import temp_settings
 from test_instagram_service import BIG_PK, BigIdClient, make_service
 from test_update_bridge import INFO, FakeService
 
@@ -11,7 +12,9 @@ from PySide6.QtCore import QEventLoop, Qt, QTimer, QUrl
 from PySide6.QtQml import QQmlApplicationEngine, QQmlEngine, QQmlExpression
 from PySide6.QtTest import QTest
 
+from backend.account_store import AccountStore
 from backend.download_service import media_files
+from backend.instagram_service import SessionExpired
 from backend.qml_bridge import Backend
 from backend.update_bridge import UpdateBridge
 
@@ -21,6 +24,9 @@ MAIN_QML = os.path.join(os.path.dirname(__file__), "..", "qml", "main.qml")
 class FakeInstagram:
     def __init__(self, login_error=None):
         self.logins = []
+        self.resumes = []
+        self.logouts = 0
+        self.account_errors = {}
         self.added = []
         self.collection_loads = 0
         self.login_error = login_error
@@ -30,8 +36,22 @@ class FakeInstagram:
 
     def login(self, username, password):
         self.logins.append((username, password))
-        if self.login_error:
-            raise self.login_error
+        self._enter(username)
+
+    def resume(self, username):
+        self.resumes.append(username)
+        self._enter(username)
+
+    def _enter(self, username):
+        error = self.account_errors.get(username, self.login_error)
+        if error:
+            raise error
+
+    def logout(self):
+        self.logouts += 1
+
+    def migrated_account(self):
+        return None
 
     def delete_collection(self, collection_pk, on_progress, should_cancel):
         return {"total": 0, "removed_ids": [], "failed": 0, "cancelled": False,
@@ -63,17 +83,20 @@ class FakeInstagram:
 
 
 class FakeCredentials:
-    def __init__(self, saved=("", "", False)):
-        self.saved = saved
+    def __init__(self, passwords=None):
+        self.passwords = dict(passwords or {})
 
-    def load(self):
-        return self.saved
+    def load(self, username):
+        return self.passwords.get(username, "")
 
     def save(self, username, password):
-        pass
+        self.passwords[username] = password
 
-    def forget(self, username=None):
-        pass
+    def forget(self, username):
+        self.passwords.pop(username, None)
+
+    def take_legacy_username(self):
+        return ""
 
 
 def wait(ms):
@@ -126,14 +149,19 @@ class FakeFolderStore:
 
 
 class WindowTestCase(unittest.TestCase):
-    def start(self, instagram=None, credentials=None, env_username="u"):
+    def start(self, instagram=None, credentials=None, env_username="u",
+              accounts=()):
         self.instagram = instagram or FakeInstagram()
         self.lists = FakeListStore()
+        self.account_store = AccountStore(temp_settings(self))
+        for name in accounts:
+            self.account_store.add(name)
         self.downloads = FakeDownloads()
         self.backend = Backend(self.instagram, credentials or FakeCredentials(),
                                object(), self.lists,
                                download_service=self.downloads,
-                               folder_store=FakeFolderStore())
+                               folder_store=FakeFolderStore(),
+                               account_store=self.account_store)
         self.engine = QQmlApplicationEngine()
         self.updates = FakeService()
         self.update_bridge = UpdateBridge(self.updates)
@@ -207,33 +235,165 @@ class RealMediaIdTests(WindowTestCase):
         self.assertEqual(self.js("medias.length", self.media), 0)
 
 
-class AutoLoginTests(WindowTestCase):
-    SAVED = ("ayse", "gizli", True)
+class StartupTests(WindowTestCase):
+    """Açılışta son kullanılan hesap açılır."""
 
-    def test_saved_login_is_used_at_startup(self):
-        self.start(credentials=FakeCredentials(self.SAVED), env_username="")
+    def start_with(self, instagram=None, passwords=None, env_username=""):
+        self.start(instagram, FakeCredentials(passwords), env_username,
+                   accounts=("mehmet", "ayse"))
+
+    def current(self, code):
+        return self.js(code, self.js("stack.currentItem"))
+
+    def test_last_account_opens_with_its_saved_session(self):
+        self.start_with()
+        self.assertEqual((self.instagram.resumes, self.instagram.logins), (["ayse"], []))
+        self.assertEqual(self.js("stack.depth"), 2)
+        self.assertEqual(self.current("account"), "ayse")
+
+    def test_saved_password_is_available_for_an_expired_session(self):
+        self.start_with(passwords={"ayse": "gizli"})
         self.assertEqual(self.instagram.logins, [("ayse", "gizli")])
         self.assertEqual(self.js("stack.depth"), 2)
 
-    def test_nothing_is_sent_without_remember_or_password(self):
-        for saved in (("ayse", "gizli", False), ("ayse", "", True)):
-            with self.subTest(saved=saved):
-                self.start(credentials=FakeCredentials(saved), env_username="")
-                self.assertEqual(self.instagram.logins, [])
+    def test_nothing_is_sent_without_accounts(self):
+        self.start(env_username="")
+        self.assertEqual((self.instagram.logins, self.instagram.resumes), ([], []))
 
     def test_env_values_only_fill_the_form(self):
-        self.start(credentials=FakeCredentials(self.SAVED), env_username="u")
-        self.assertEqual(self.instagram.logins, [])
+        self.start_with(env_username="u")
+        self.assertEqual((self.instagram.logins, self.instagram.resumes), ([], []))
 
-    def test_failed_auto_login_is_tried_once_and_reported(self):
+    def test_failed_start_is_tried_once_and_accounts_stay_listed(self):
         failing = FakeInstagram(login_error=RuntimeError("olmadı"))
         with self.assertLogs("backend.workers", "WARNING"):
-            self.start(failing, FakeCredentials(self.SAVED), env_username="")
+            self.start_with(failing)
         wait(600)
-        self.assertEqual(len(failing.logins), 1)
+        self.assertEqual(failing.resumes, ["ayse"])
         self.assertEqual(self.js("stack.depth"), 1)
-        self.assertEqual(self.js("errorBanner.text", self.js("stack.currentItem")),
-                         "olmadı")
+        self.assertIn("olmadı", self.current("errorBanner.text"))
+        self.assertEqual(self.current("savedAccounts.join()"), "mehmet,ayse")
+        self.assertFalse(self.current("loginBusy"))
+
+    def test_start_error_is_visible_in_the_minimum_window(self):
+        failing = FakeInstagram(login_error=RuntimeError("olmadı"))
+        with self.assertLogs("backend.workers", "WARNING"):
+            self.start(failing, env_username="",
+                       accounts=("bir", "iki", "uc", "dort"))
+        self.window.setProperty("width", 640)
+        self.window.setProperty("height", 480)
+        wait(400)
+        bottom = self.current("errorBanner.mapToItem(null, 0, errorBanner.height).y")
+        self.assertGreater(bottom, 0)
+        self.assertLessEqual(bottom, 480)
+
+    def test_expired_session_asks_for_the_password_with_the_name_filled(self):
+        instagram = FakeInstagram()
+        instagram.account_errors["ayse"] = SessionExpired()
+        with self.assertLogs("backend.workers", "WARNING"):
+            self.start_with(instagram)
+        self.assertEqual(self.current("user.text + '|' + pass.text"), "ayse|")
+        self.assertIn("süresi dolmuş", self.current("errorBanner.text"))
+
+
+class AccountMenuTests(WindowTestCase):
+    def setUp(self):
+        self.start(accounts=("mehmet",))
+        self.backend.login("ayse", "gizli", False)
+        wait(600)
+        self.instagram.logins.clear()
+
+    def page(self, code):
+        return self.js(code, self.js("stack.currentItem"))
+
+    def switch_to(self, name):
+        self.page(f"switchTo('{name}')")
+        wait(600)
+
+    def test_menu_shows_current_account_and_the_others(self):
+        self.assertEqual(self.page("account"), "ayse")
+        self.assertEqual(self.page("accountNames.join()"), "mehmet,ayse")
+
+    def test_switch_opens_a_fresh_page_for_the_other_account(self):
+        self.page("showHidden = true")
+        self.switch_to("mehmet")
+        self.assertEqual(self.instagram.resumes, ["mehmet"])
+        self.assertEqual(self.instagram.logins, [])
+        self.assertEqual(self.instagram.logouts, 0)
+        self.assertEqual((self.js("stack.depth"), self.page("account")), (2, "mehmet"))
+        self.assertFalse(self.page("showHidden"))
+        self.assertEqual(self.instagram.collection_loads, 2)
+
+    def test_failed_switch_stays_and_explains(self):
+        self.instagram.account_errors["mehmet"] = RuntimeError("olmadı")
+        with self.assertLogs("backend.workers", "WARNING"):
+            self.switch_to("mehmet")
+        self.assertEqual((self.js("stack.depth"), self.page("account")), (2, "ayse"))
+        self.assertFalse(self.page("switching"))
+        self.assertIn("olmadı", self.page("switchBanner.text"))
+
+    def test_expired_switch_asks_for_that_password(self):
+        self.instagram.account_errors["mehmet"] = SessionExpired()
+        with self.assertLogs("backend.workers", "WARNING"):
+            self.switch_to("mehmet")
+        self.assertEqual(self.js("stack.depth"), 3)
+        self.assertTrue(self.page("addMode"))
+        self.assertEqual(self.page("user.text"), "mehmet")
+        self.assertIn("süresi dolmuş", self.page("errorBanner.text"))
+
+    def test_adding_an_account_can_be_cancelled(self):
+        self.page("addAccount()")
+        wait(400)
+        self.assertEqual(self.page("user.text + pass.text"), "")
+        self.assertEqual(self.js("stack.depth"), 3)
+        self.page("cancel()")
+        wait(400)
+        self.assertEqual((self.js("stack.depth"), self.page("account")), (2, "ayse"))
+        self.assertEqual(self.instagram.collection_loads, 1)
+
+    def test_added_account_becomes_current(self):
+        self.page("addAccount()")
+        wait(400)
+        self.page("user.text = 'can'; pass.text = 'gizli'; submit()")
+        wait(600)
+        self.assertEqual((self.js("stack.depth"), self.page("account")), (2, "can"))
+        self.assertEqual(self.page("accountNames.join()"), "mehmet,ayse,can")
+
+    def test_failed_add_stays_on_the_form(self):
+        self.instagram.account_errors["can"] = RuntimeError("olmadı")
+        self.page("addAccount()")
+        wait(400)
+        with self.assertLogs("backend.workers", "WARNING"):
+            self.page("user.text = 'can'; pass.text = 'x'; submit()")
+            wait(600)
+        self.assertEqual(self.js("stack.depth"), 3)
+        self.assertEqual(self.page("errorBanner.text"), "olmadı")
+        self.assertEqual(self.backend.currentAccount(), "ayse")
+
+    def test_removing_returns_to_the_remaining_accounts(self):
+        self.page("removeAccountDialog.open()")
+        wait(300)
+        self.assertIn("@ayse", self.page("removeAccountDialog.message"))
+        self.page("removeAccountDialog.accept()")
+        wait(900)
+        self.assertEqual((self.instagram.logouts, self.js("stack.depth")), (1, 1))
+        self.assertEqual(self.page("savedAccounts.join()"), "mehmet")
+        self.page("switchTo('mehmet')")
+        wait(600)
+        self.assertEqual((self.js("stack.depth"), self.page("account")), (2, "mehmet"))
+
+    def test_toolbar_fits_the_minimum_width_with_a_long_name(self):
+        self.backend.login("cok_uzun_bir_instagram_hesap_adi_ornegi", "x", False)
+        self.window.setProperty("width", 640)
+        wait(800)
+        right = self.page(
+            "(function() { var row = accountButton.parent, r = 0;"
+            "  for (var i = 0; i < row.children.length; i++)"
+            "    if (row.children[i].visible) r = Math.max(r,"
+            "      row.children[i].mapToItem(null, row.children[i].width, 0).x);"
+            "  return r })()")
+        self.assertGreater(right, 0)
+        self.assertLessEqual(right, 640)
 
 
 class PageTests(WindowTestCase):
