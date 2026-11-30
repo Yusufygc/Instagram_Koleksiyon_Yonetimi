@@ -18,14 +18,17 @@ Son güncelleme: 2026-11-30.
 * Sabitleme ve gizleme listeleri girişte yazılan ada göre saklanır. Aynı hesaba e-posta ile girilirse liste boş görünür ve **gizli koleksiyonlar açıkta kalır**.
 * İndirilen dosyalar indirme klasöründe açıkta durur; gizli koleksiyondan inenler de buna dahildir.
 * OCR için yakalanan son video karesi `%TEMP%` altında `ig_ocr_frame_*.png` olarak kalır.
-* `session.json` Windows kullanıcısına bağlı şifrelenir (DPAPI). Kopyalanan dosya başka bilgisayarda veya kullanıcıda açılmaz. Aynı Windows kullanıcısıyla çalışan başka bir program ise dosyayı çözebilir.
+* Oturum dosyaları Windows kullanıcısına bağlı şifrelenir (DPAPI). Kopyalanan dosya başka bilgisayarda veya kullanıcıda açılmaz. Aynı Windows kullanıcısıyla çalışan başka bir program ise dosyayı çözebilir.
+* **Çoklu hesap:** hesaplar arasında şifre sorulmadan geçilir. Uygulamayı açabilen herkes eklenen tüm hesaplara geçebilir ve gizli koleksiyonlarını açabilir. Açılışta son hesap şifresiz açılır; "Şifreyi hatırla" işaretlenmese de oturum saklanır.
+* Aynı hesap hem kullanıcı adıyla hem e-posta ile eklenirse listede iki ayrı hesap görünür.
 * `.env` dosyasındaki test parolası düz metindir.
 
 ---
 
 ## 3. Gerçek Hesapta Doğrulanma Durumu
 * **Doğrulanan:** giriş ve koleksiyon listesinin görünmesi.
-* **Henüz doğrulanmayan:** koleksiyon silme, gönderi çıkarma, koleksiyona ekleme (zaten kayıtlı bir gönderide davranış dahil), sayfalı yükleme, otomatik giriş, çıkış, OCR ve video akışları.
+* **Henüz doğrulanmayan:** koleksiyon silme, gönderi çıkarma, koleksiyona ekleme (zaten kayıtlı bir gönderide davranış dahil), sayfalı yükleme, açılışta kayıtlı oturumla giriş, hesap kaldırma, OCR ve video akışları.
+* **Çoklu hesap gerçek hesaplarla denenmedi:** ikinci hesap ekleme, şifresiz geçiş, süresi dolan oturum. Aynı bilgisayardan birden çok hesap kullanmanın Instagram tarafındaki etkisi (doğrulama isteği, kısıtlama) bilinmiyor.
 * **İndirme gerçek hesapta denenmedi:** reels dosyalarının sesli ve en yüksek kalitede indiği, süresi dolan adresin davranışı.
 * Klasör seçme penceresi gerçek kullanımda ve paketlenmiş `.exe`'de denenmedi.
 * Ekran okuyucu denenmedi.
@@ -53,12 +56,7 @@ Son güncelleme: 2026-11-30.
 
 ---
 
-## 6. Kod Kuralı Borcu
-`credentials_store.py` içinde, [[rules|kuralların]] yasakladığı sessiz `except ... pass` blokları daha önceden beri duruyor.
-
----
-
-## 7. İlgili Dokümanlar
+## 6. İlgili Dokümanlar
 * [[testler|Testler ve Doğrulama]]
 * [[backend-servisleri|Backend Servisleri ve Köprü Mimarisi]]
 * [[build-ve-dagitim|Derleme, Paketleme ve Kurulum]]
