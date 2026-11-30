@@ -44,6 +44,13 @@ Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Masaüstü kısayolu oluştur"; GroupDescription: "Ek simgeler:"; Flags: unchecked
 
+[InstallDelete]
+; Inno yalnızca üzerine yazar. Silinmezse yeni sürümde olmayan modüller ve eski
+; paket klasörleri kalır; uygulama yanlış sürümü okuyabilir.
+Type: filesandordirs; Name: "{app}\_internal"; Check: IsPreviousInstall
+; Eski sürümlerin QML önbelleği (uygulama artık önbellek yazmaz)
+Type: filesandordirs; Name: "{localappdata}\InstagramKoleksiyonYoneticisi\cache\qmlcache"
+
 [Files]
 Source: "{#MyAppDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -60,6 +67,12 @@ Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: RelaunchAfterUpdate
 ; Kullanıcı verisi (%LOCALAPPDATA%\InstagramKoleksiyonYoneticisi) kaldırıcıyla SİLİNMEZ.
 
 [Code]
+{ Seçilen klasör bizim kurulumumuz değilse içindeki hiçbir şey silinmez. }
+function IsPreviousInstall: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\{#MyAppExeName}'));
+end;
+
 function HasParam(const Name: String): Boolean;
 var
   I: Integer;
