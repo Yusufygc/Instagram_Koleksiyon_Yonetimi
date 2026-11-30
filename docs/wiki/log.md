@@ -6,6 +6,7 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ## [2026-11-30] CHORE | İlk GitHub CI çalışması
 - `test` işinde tek hata: bir test dosyayı kodlama belirtmeden açıyordu; `cp1252` makinede Türkçe harf yazılamadı. Uygulama kodunda aynı hata yok. Düzeltme sonrası `test` geçti.
+- İkinci hata zamanlamaydı: sayfa testleri koleksiyon listesinin 600 ms içinde geldiğini varsayıyordu. Liste geciktirilerek yerelde tekrarlandı; girişten sonra artık liste gelene kadar bekleniyor. Testlerdeki diğer sabit beklemeler duruyor.
 - `audit` işi başarısız kalıyor; ayrıntı ve gerekçe [[bilinen-sinirlar]] sayfasında. İş akışı gevşetilmedi.
 
 ## [2026-11-30] FEAT | Çoklu hesap ve hesaplar arası geçiş
