@@ -33,6 +33,7 @@ venv\Scripts\pyinstaller.exe main.py ^
 * **Kritik Gizli İçe Aktarmalar (`hidden-import`):**
   - QML modülleri dinamik yüklendiğinden `PySide6.QtQuickControls2`, `QtMultimedia` ve `QtNetwork` açıkça eklenmelidir.
   - Windows anahtarlık desteği için `keyring.backends.Windows` mutlaka dahil edilmelidir.
+  - İndirme klasörü seçimi `QtQuick.Dialogs` kullanır. Paketlenmiş `.exe`'de açıldığı denenmeli.
   - `assets/icons/` altındaki SVG ikonlar için `PySide6.QtSvg` gerekir. İkonlar `--add-data "assets;assets"` ile paketlenir.
 * **Durum:** SVG ikonlar ve sonraki değişikliklerden sonra paketlenmiş `.exe` henüz denenmedi ([[bilinen-sinirlar|Bilinen Sınırlar]]).
 
