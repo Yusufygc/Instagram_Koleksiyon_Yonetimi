@@ -14,7 +14,7 @@ Instagram web arayüzü ve mobil uygulaması, binlerce kaydedilmiş gönderi ara
 
 * **Güvenli Kimlik ve Oturum Yönetimi:**
   * Parolalar düz metin olarak saklanmaz; Windows Credential Locker (**Keyring**) sistemiyle şifrelenir.
-  * Oturum bilgileri (`session.json`) `%LOCALAPPDATA%` altında saklanır; aynı kullanıcı adıyla girişte, geçerli olduğu sürece oturumu devam ettirir.
+  * Oturum bilgileri (`session.json`) `%LOCALAPPDATA%` altında şifreli saklanır; aynı kullanıcı adıyla girişte, geçerli olduğu sürece oturumu devam ettirir.
 * **Evrensel Medya Görüntüleyici (`MediaViewer`):**
   * **Fotoğraflar:** Orijinal çözünürlük ve oranda kristal netliğinde gösterim.
   * **Videolar:** Dahili oynat/duraklat kontrolleri ile akıcı video önizlemesi.
@@ -32,7 +32,8 @@ Instagram web arayüzü ve mobil uygulaması, binlerce kaydedilmiş gönderi ara
   * Kapak görselli koleksiyon gridi, sık kullanılan koleksiyonları başa sabitleme.
   * Koleksiyonları ekrandan gizleme (görünüm gizlemesidir; PIN veya şifreleme içermez). Gizli koleksiyon varken "Tüm gönderiler" de saklanır.
   * Koleksiyon adında, gönderi açıklamasında ve hesap adında arama; paylaşım tarihine göre sıralama.
-  * Birden çok gönderiyi seçip başka koleksiyona ekleme veya tek onayla kaydedilenlerden çıkarma.
+  * Birden çok gönderiyi seçip indirme, başka koleksiyona ekleme veya tek onayla kaydedilenlerden çıkarma.
+  * Reels, video ve fotoğrafları tek tıkla bilgisayara indirme.
   * Büyük koleksiyonlarda gönderiler indikçe gösterilir.
   * "Beni hatırla" açıkken açılışta otomatik giriş.
   * Tüm ağ ve görüntü işlemlerini ana arayüzü kilitlemeden yürüten `QThreadPool` arka plan mimarisi.
@@ -50,13 +51,18 @@ Instagram web arayüzü ve mobil uygulaması, binlerce kaydedilmiş gönderi ara
 | Koleksiyon sabitleme | Karttaki iğne düğmesi veya `P`. |
 | Koleksiyon gizleme | Kapağın üstündeki göz düğmesi veya `H`. Gizlileri göstermek için üst çubuktaki göz düğmesi veya `Ctrl+H`. |
 | Koleksiyon silme | Karttaki çöp kutusu veya `Delete`. **İçindeki gönderiler kaydedilenlerden de çıkarılır; geri alınamaz.** |
+| Tek gönderi indirme | Gönderiyi aç, "İndir". Önizlemeyi kapatsan da indirme sürer. |
 | Toplu seçim | Koleksiyonu aç, "Seç" veya `Ctrl+A`. |
-| Koleksiyona ekleme | Gönderileri seç, "Koleksiyona ekle". Gönderiler eski koleksiyonlarında da kalır. |
+| Toplu indirme | Gönderileri seç, "İndir". İptal edilebilir; art arda 3 hatada durur. |
+| İndirme klasörü | Gönderiler sayfasının üst çubuğundaki indirme düğmesi: klasörü aç veya değiştir. Varsayılan: İndirilenler içinde `Instagram`. |
+| Koleksiyona ekleme | Gönderileri seç, "Koleksiyona ekle" (dar pencerede "Ekle"). Gönderiler eski koleksiyonlarında da kalır. |
 | Kaydedilenlerden çıkarma | Seçim çubuğunda veya önizlemede "Çıkar". Geri alınamaz. |
 | Arama ve sıralama | `Ctrl+F`. Açıklama ve hesap adında arar; tarih sıralaması paylaşım tarihine göredir. |
 | Yenileme, geri | `F5`, `Alt+Sol`. |
 
-Büyük koleksiyonlarda gönderiler indikçe görünür. Liste tamamlanana kadar seçme, çıkarma ve sıralama kapalıdır.
+Büyük koleksiyonlarda gönderiler indikçe görünür. Liste tamamlanana kadar seçme, çıkarma ve sıralama kapalıdır; tek gönderi indirilebilir.
+
+İndirilen dosyalar `hesap_kimlik.mp4` veya `.jpg` adını alır; çoklu gönderinin sayfaları `_1`, `_2` ile numaralanır. Aynı adlı dosya varsa yeniden indirilmez. **Gizli koleksiyondan inen dosyalar bilgisayarda açıkta durur.**
 
 ---
 
@@ -169,7 +175,8 @@ Projenin tüm mimari kararları, servis detayları, OCR boru hattı ve geliştir
 * Uygulama tamamen istemci taraflı (client-side) çalışır.
 * Kullanıcı adı, şifre ve oturum bilgileri **kesinlikle** geliştiriciye veya herhangi bir üçüncü taraf sunucuya iletilmez; yalnızca doğrudan Instagram resmi sunucularıyla güvenli HTTPS protokolü üzerinden haberleşir.
 * "Beni hatırla" ile kaydedilen parola Windows Credential Locker'da şifreli tutulur.
-* `session.json` oturum bilgisini şifrelenmeden tutar; bu dosyayı paylaşmayın. "Çıkış yap" dosyayı ve kayıtlı giriş bilgisini siler.
+* `session.json` Windows hesabınıza bağlı olarak şifrelenir (DPAPI); başka bilgisayarda veya kullanıcıda açılmaz. Aynı Windows hesabında çalışan başka bir program yine de çözebilir, bu yüzden dosyayı paylaşmayın. "Çıkış yap" dosyayı ve kayıtlı giriş bilgisini siler.
+* İndirilen gönderiler indirme klasöründe şifresiz durur; uygulamadaki koleksiyon gizleme bu dosyaları kapsamaz.
 * `.env` dosyasına yazılan test parolası düz metindir. Bu dosya `.gitignore` kapsamındadır.
 
 ---
