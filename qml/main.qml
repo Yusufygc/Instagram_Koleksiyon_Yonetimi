@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import "."
+import "dialogs"
 
 ApplicationWindow {
     id: window
@@ -20,5 +21,12 @@ ApplicationWindow {
         id: stack
         anchors.fill: parent
         initialItem: "pages/LoginPage.qml"
+    }
+
+    RemovalDialog {}
+
+    Connections {
+        target: backend
+        function onLoggedOut() { stack.pop(null) }
     }
 }
