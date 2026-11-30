@@ -115,8 +115,11 @@ Page {
         for (var i = 0; appendOnly && i < rows.count; i++)
             appendOnly = rows.get(i).mediaId === list[i].id
         if (!appendOnly) rows.clear()
+        // Tek ekleme: satır satır eklemek binlerce gönderide arayüzü bekletir.
+        var added = []
         for (var j = rows.count; j < list.length; j++)
-            rows.append({ mediaId: list[j].id })
+            added.push({ mediaId: list[j].id })
+        if (added.length > 0) rows.append(added)
         if (grid.currentIndex < 0 && rows.count > 0) grid.currentIndex = 0
     }
 
@@ -552,9 +555,11 @@ Page {
             if (collectionId !== root.collectionId) return
             if (summary.removedIds.length > 0) {
                 // Listeyi yeniden indirmeden güncelle, kaydırma konumunu koru
+                var gone = {}
+                summary.removedIds.forEach(function(id) { gone[id] = true })
                 grid.keepPosition(function() {
                     root.medias = root.medias.filter(function(m) {
-                        return summary.removedIds.indexOf(m.id) < 0
+                        return gone[m.id] !== true
                     })
                 })
             }
