@@ -3,8 +3,9 @@ import os
 import threading
 import unittest
 
-from qt_app import app
+from qt_app import app  # noqa: F401 - Qt uygulamasini kurar
 from test_instagram_service import BIG_PK, BigIdClient, make_service
+from test_update_bridge import INFO, FakeService
 
 from PySide6.QtCore import QEventLoop, Qt, QTimer, QUrl
 from PySide6.QtQml import QQmlApplicationEngine, QQmlEngine, QQmlExpression
@@ -12,6 +13,7 @@ from PySide6.QtTest import QTest
 
 from backend.download_service import media_files
 from backend.qml_bridge import Backend
+from backend.update_bridge import UpdateBridge
 
 MAIN_QML = os.path.join(os.path.dirname(__file__), "..", "qml", "main.qml")
 
@@ -133,7 +135,11 @@ class WindowTestCase(unittest.TestCase):
                                download_service=self.downloads,
                                folder_store=FakeFolderStore())
         self.engine = QQmlApplicationEngine()
+        self.updates = FakeService()
+        self.update_bridge = UpdateBridge(self.updates)
+        self.addCleanup(self.update_bridge.shutdown)
         for name, value in (("backend", self.backend),
+                            ("updateBridge", self.update_bridge),
                             ("envUsername", env_username), ("envPassword", "p")):
             self.engine.rootContext().setContextProperty(name, value)
         self.engine.load(QUrl.fromLocalFile(os.path.abspath(MAIN_QML)))
@@ -365,6 +371,36 @@ class PageTests(WindowTestCase):
                     "  return last.y + last.height - previewDialog.contentItem.height })()",
                     media)
                 self.assertLessEqual(overflow, 0)
+
+    def test_toolbar_button_checks_and_shows_the_offer(self):
+        self.assertFalse(self.js("updateDialog.visible"))
+        self.js("updateButton.clicked()", self.page)
+        wait(600)
+        self.assertEqual(self.updates.checks, [True])
+        self.assertTrue(self.js("updateDialog.visible"))
+        self.assertEqual(self.update_bridge.state, "available")
+        self.assertTrue(self.js("updateDialog.canInstall"))
+
+    def test_update_dialog_fits_the_minimum_window_and_closes(self):
+        self.window.setProperty("width", 640)
+        self.window.setProperty("height", 480)
+        self.updates.found = INFO.__class__(**{**INFO.__dict__, "notes": "satir " * 600})
+        self.js("updateButton.clicked()", self.page)
+        wait(600)
+        self.assertLessEqual(self.js("updateDialog.height"), 480)
+        self.assertLessEqual(self.js("updateDialog.width"), 640)
+        self.js("updateDialog.close()")
+        wait(300)
+        self.assertFalse(self.update_bridge.dialogOpen)
+        self.js("updateButton.clicked()", self.page)
+        wait(600)
+        self.assertTrue(self.js("updateDialog.visible"))
+
+    def test_startup_check_choice_is_saved_from_the_dialog(self):
+        self.js("updateButton.clicked()", self.page)
+        wait(600)
+        self.js("updateDialog.setStartupCheck(false)")
+        self.assertFalse(self.updates.allowed)
 
     def test_auto_collection_cannot_be_deleted(self):
         self.js("askDelete(collections[0])", self.page)
