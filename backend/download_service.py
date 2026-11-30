@@ -13,7 +13,7 @@ from .errors import AppError
 
 logger = logging.getLogger(__name__)
 
-_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
 _EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".mp4")
 # Windows bu adları uzantı eklense de aygıt sayar.
 _RESERVED = {"CON", "PRN", "AUX", "NUL",
@@ -114,7 +114,7 @@ class DownloadService:
         if urlsplit(url).scheme != "https":
             raise AppError(_FAILED)
         try:
-            with self._fetch(url, headers={"User-Agent": _USER_AGENT},
+            with self._fetch(url, headers={"User-Agent": USER_AGENT},
                              timeout=TIMEOUT, stream=True) as response:
                 self._check(response)
                 return self._save(response, folder, target, should_cancel)

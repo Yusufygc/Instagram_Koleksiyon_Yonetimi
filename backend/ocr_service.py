@@ -11,11 +11,10 @@ import pytesseract
 import requests
 from PIL import Image
 
+from .download_service import USER_AGENT
 from .errors import AppError
 
 logger = logging.getLogger(__name__)
-
-_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
 
 # Windows'ta winget/UB-Mannheim installer PATH'e eklese bile mevcut kabuk
 # oturumu bunu görmeyebilir; yaygın kurulum yolunu yedek olarak dene.
@@ -127,7 +126,7 @@ class OcrService:
     def _download_image(self, image_url):
         # Bazı CDN'ler (Instagram dahil) varsayılan requests User-Agent'ını reddedebilir
         data = bytearray()
-        with requests.get(image_url, headers={"User-Agent": _USER_AGENT},
+        with requests.get(image_url, headers={"User-Agent": USER_AGENT},
                           timeout=15, stream=True) as response:
             response.raise_for_status()
             if not response.url.startswith("https://"):
@@ -146,7 +145,7 @@ class OcrService:
         position_seconds = max(0.0, float(position_seconds))
         cmd = [
             self._ffmpeg_cmd, "-y",
-            "-user_agent", _USER_AGENT,
+            "-user_agent", USER_AGENT,
             "-protocol_whitelist", "https,tls,tcp,crypto",
             "-ss", str(position_seconds),
             "-i", video_url,
