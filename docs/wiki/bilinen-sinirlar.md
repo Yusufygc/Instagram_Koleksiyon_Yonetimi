@@ -34,15 +34,14 @@ Son güncelleme: 2026-12-01.
 * Ekran okuyucu denenmedi.
 * Zaman aşımı, doğrulama isteğinde durma ve hız sınırında durma yalnızca sahte istemci ve yerel sunucuyla denendi.
 * OCR gerçek bir Instagram video adresiyle denenmedi; protokol kısıtı yerel HTTPS sunucusuyla doğrulandı.
-* Yeni yayın kapıları GitHub Actions üzerinde henüz çalışmadı.
 * Kimlik yuvarlama hatası düzeltilmeden önce yapılan çıkarma ve ekleme işlemleri Instagram'a yanlış kimlikle gitti. Bu işlemlerin sonucu Instagram'dan kontrol edilmelidir.
 * Toplu yazma işlemleri Instagram hız sınırına takılabilir; işlem art arda 3 hatada durur. Koleksiyona ekleme önce tek gönderiyle denenmelidir.
 
 ---
 
 ## 4. Dağıtım ve Güncelleme
-* Henüz yayın yok. GitHub derlemesinin onaylı exe özetini vermesi ve uygulama içi güncellemenin uçtan uca çalışması doğrulanmadı. CI'ın `test` işi GitHub'da geçti (2026-11-30).
-* CI'ın `audit` işi `pillow` 12.3.0 (42 kayıt) ve `python-dotenv` 1.0.1 (1 kayıt) yüzünden başarısızdı; iki paket de düzeltilmiş sürüme yükseltildi (bkz. bölüm 1).
+* İlk yayın `v1.1.0` (2026-12-01). GitHub derlemesi onaylı exe özetini verdi. Uygulamanın güncelleme denetimi yayını doğru okudu; indirme ve kurulumla güncelleme uçtan uca denenmedi (sonraki yayını gerektirir). Yayınlanan kurulum dosyası indirilip elle denenmedi.
+* CI'ın `audit` işi kilit dosyasını tarar ve 2026-12-01'de geçti. Daha önce `pillow` 12.3.0 ve `python-dotenv` 1.0.1 yüzünden başarısızdı (bkz. bölüm 1).
 * Derleme makinesinde Akıllı Uygulama Denetimi kapalı; exe'nin SAC açık makinede açılacağı denenmedi.
 * Kurulu paketle gerçek hesapta giriş, video oynatma ve klasör penceresi denenmedi.
 * Eski yönetici kurulumundan geçiş denenmedi. Yeni sürüm "yalnızca benim için" kurulursa eski kurulum ayrı bir kalıntı olarak durur.
