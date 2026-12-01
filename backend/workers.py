@@ -1,6 +1,6 @@
 import logging
 
-from PySide6.QtCore import QRunnable
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 
 logger = logging.getLogger(__name__)
 
@@ -28,3 +28,23 @@ class Worker(QRunnable):
         # değerler (ör. giriş şifresi) onunla birlikte bellekte kalmasın.
         self._fn = self._on_finished = self._on_error = None
         self._deliver.emit(callback, value)
+
+
+class JobBridge(QObject):
+    """QML köprülerinin ortak tabanı: işi arka planda çalıştırır, sonucu
+    arayüz iş parçacığında teslim eder."""
+
+    # İç kullanım: arka plan sonucunu arayüz iş parçacığına taşır.
+    _delivered = Signal(object, object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._pool = QThreadPool.globalInstance()
+        self._delivered.connect(self._on_delivered)
+
+    def _run(self, fn, on_finished, on_error):
+        self._pool.start(Worker(fn, on_finished, on_error, self._delivered))
+
+    @Slot(object, object)
+    def _on_delivered(self, callback, value):
+        callback(value)

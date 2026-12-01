@@ -6,13 +6,13 @@ import subprocess
 import threading
 import webbrowser
 
-from PySide6.QtCore import Property, QObject, QThreadPool, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QTimer, Signal, Slot
 
 from version import __version__
 
 from . import update_service
 from .update_service import InstallerBlockedError, UpdateError, UpdateInfo
-from .workers import Worker
+from .workers import JobBridge
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ def _text(exc):
         f"Beklenmeyen bir hata oluştu. (Ayrıntı: {type(exc).__name__})"
 
 
-class UpdateBridge(QObject):
+class UpdateBridge(JobBridge):
     """state: idle, checking, uptodate, available, downloading, installing,
     waiting (engellendi, yeniden denenecek), blocked, error."""
 
@@ -35,7 +35,6 @@ class UpdateBridge(QObject):
     progressChanged = Signal()
     quitRequested = Signal()
     _progressed = Signal(int, int)
-    _delivered = Signal(object, object)
 
     def __init__(self, service=update_service, parent=None):
         super().__init__(parent)
@@ -53,7 +52,6 @@ class UpdateBridge(QObject):
         self._retry_timer.setInterval(RETRY_INTERVAL_MS)
         self._retry_timer.timeout.connect(self._retry_install)
         self._progressed.connect(self._on_progress)
-        self._delivered.connect(self._on_delivered)
 
     # --- QML özellikleri ---
 
@@ -99,14 +97,6 @@ class UpdateBridge(QObject):
         self._state = state
         self._message = message
         self.changed.emit()
-
-    def _run(self, job, on_finished, on_error):
-        QThreadPool.globalInstance().start(
-            Worker(job, on_finished, on_error, self._delivered))
-
-    @Slot(object, object)
-    def _on_delivered(self, callback, value):
-        callback(value)
 
     # --- Denetim ---
 
