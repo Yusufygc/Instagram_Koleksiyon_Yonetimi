@@ -17,7 +17,7 @@ Sistem birbirinden kesin sınırlarla ayrılmış üç temel katmandan meydana g
 └───────────────────────────▲────────────────────────────┘
                             │ Qt Signals & Slots
 ┌───────────────────────────▼────────────────────────────┐
-│               Köprü Katmanı (QmlBridge / Backend)      │
+│        Köprü Katmanı (Backend, OcrBridge, Update)      │
 │   - QThreadPool & Asenkron Worker Yönetimi             │
 │   - UI Olaylarının Backend Servislerine Dağıtımı       │
 └───────────────────────────▲────────────────────────────┘
