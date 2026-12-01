@@ -1,6 +1,6 @@
 # Backend Servisleri ve Köprü Mimarisi
 
-Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının ve Python-QML köprüsünün (`QmlBridge`) sorumluluklarını ve işleyişini açıklar.
+Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının ve Python-QML köprülerinin (`Backend`, `OcrBridge`, `UpdateBridge`) sorumluluklarını ve işleyişini açıklar.
 
 ---
 
@@ -8,7 +8,8 @@ Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının 
 
 | Modül / Sınıf | Dosya | Sorumluluk |
 | :--- | :--- | :--- |
-| **`Backend` (QmlBridge)** | `backend/qml_bridge.py` | QML'e maruz bırakılan tek nesnedir. Qt sinyalleri/slotları ve iş parçacığı havuzunu yönetir. |
+| **`Backend`** | `backend/qml_bridge.py` | Hesap, listeleme, toplu işlem ve indirme için QML köprüsü. |
+| **`OcrBridge`** | `backend/ocr_bridge.py` | OCR ve video karesi için QML köprüsü (`ocrBridge`); işi `OcrService` yapar. |
 | **`summaries`** | `backend/summaries.py` | Toplu indirme, ekleme ve çıkarma sonucunu özete çevirir. Qt'siz. Özet anahtarları yalnızca `job_summary` içinde tanımlanır; QML'in okuyacağı yeni anahtar oraya eklenir. |
 | **`InstagramService`** | `backend/instagram_service.py` | `instagrapi` istemcisini sarar. Giriş, koleksiyon listeleme, medya çekme ve silme operasyonlarını yürütür. |
 | **`OcrService`** | `backend/ocr_service.py` | Tesseract OCR ve FFmpeg motorlarını yönetir. Görsel ve video karelerinden metin tanır. |
@@ -22,7 +23,7 @@ Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının 
 | **`app_paths`** | `backend/app_paths.py` | Veri klasörü ve ayar deposu; yalıtık çalışma. Tüm `QSettings` depoları `app_settings()` kullanmalıdır. |
 | **`friendly_message` / `AppError`** | `backend/errors.py` | Teknik hataları, sonraki adımı söyleyen Türkçe mesajlara çevirir. Yalnızca `AppError` metni aynen gösterilir; uygulamanın kullanıcıya göstereceği hatalar bu sınıfla fırlatılır. |
 | **`configure_logging`** | `backend/log_setup.py` | `uygulama.log` dosyasını kurar (veri klasörü, 1 MB × 3). Adreslerin sorgu kısmını ve `instagrapi`'nin yazdığı yanıt gövdesini gizler. |
-| **`Worker`** | `backend/workers.py` | `QThreadPool` üzerinde arka planda çağrı çalıştıran genel amaçlı `QRunnable` sarmalayıcısı. |
+| **`Worker` / `JobBridge`** | `backend/workers.py` | `Worker`, `QThreadPool` üzerinde çağrı çalıştıran `QRunnable`'dır. `JobBridge` üç köprünün ortak tabanıdır: `_run` ve sonucun arayüz iş parçacığına teslimi. Yeni köprü bundan türetilir. |
 
 ---
 
@@ -40,9 +41,15 @@ Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının 
   - Tek indirme: `downloadMedia(gönderi)` → `downloadFinished(kimlik, başarı, mesaj)`; `isDownloading(kimlik)`. Toplu işlemlerden bağımsızdır; aynı gönderi ikinci kez başlatılmaz. Hesap kaldırma ve kapanış iptal eder; hesap geçişi etmez. `shutdown` yarım dosyalar silinsin diye en çok 6 sn bekler (okuma zaman aşımı 5 sn).
   - Toplu indirme: `downloadMedias(gönderiler, id)` diğer toplu işlemlerle aynı sinyalleri ve "tek seferde tek işlem" kuralını kullanır; özette `kind="download"`, `removedIds` boştur.
   - Klasör (slot): `downloadFolder()`, `setDownloadFolder(file adresi)`, `openDownloadFolder()` (başarıda boş metin, aksi halde hata).
-  - OCR: `textRecognized(istek, metin)`, `videoFrameCaptured(istek, url)`, `ocrFailed(istek, mesaj)`. İstek numarası eşleşmeyen sonuç yok sayılır.
 * **İş Parçacığı Yönetimi (`_run`):**
-  Ağ ve disk işlemleri `QThreadPool.globalInstance()` üzerinde çalışır. Tüm sonuçlar `Backend` üzerindeki tek `_delivered` sinyaliyle arayüz iş parçacığına taşınır. Görev başına sinyal nesnesi kullanılmaz: o nesne erken silinince sonuç sessizce kayboluyordu (`QGuiApplication` altında 25 anlık görevin yalnızca 5-11'i ulaşabiliyordu), nesneyi elde tutmak ise görevin yakaladığı değerleri (giriş şifresi dahil) bellekte biriktiriyordu. `Worker`, işi bitince referanslarını bırakır.
+  Ağ ve disk işlemleri `QThreadPool.globalInstance()` üzerinde çalışır. Her köprü, sonuçlarını `JobBridge` içindeki tek `_delivered` sinyaliyle arayüz iş parçacığına taşır. Görev başına sinyal nesnesi kullanılmaz: o nesne erken silinince sonuç sessizce kayboluyordu (`QGuiApplication` altında 25 anlık görevin yalnızca 5-11'i ulaşabiliyordu), nesneyi elde tutmak ise görevin yakaladığı değerleri (giriş şifresi dahil) bellekte biriktiriyordu. `Worker`, işi bitince referanslarını bırakır.
+
+### 2.1.1. `OcrBridge` (`backend/ocr_bridge.py`)
+`main.py` içinde `ocrBridge` adıyla bağlanır; `PreviewDialog.qml` kullanır.
+
+* Slotlar: `recognizeTextInRegion`, `recognizeTextInVideoFrame`, `captureVideoFrame`.
+* Sinyaller: `textRecognized(istek, metin)`, `videoFrameCaptured(istek, url)`, `ocrFailed(istek, mesaj)`. İstek numarası eşleşmeyen sonuç yok sayılır.
+* `main.qml` yükleyen testler `ocrBridge` bağlam özelliğini de vermelidir.
 
 ### 2.2. `InstagramService` (`backend/instagram_service.py`)
 Instagram özel API ve GraphQL uç noktalarıyla etkileşime girer:
