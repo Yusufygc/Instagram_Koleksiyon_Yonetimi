@@ -47,7 +47,7 @@ Commit mesajlarında aşağıdaki etiket yapısı kullanılır:
 ### 2.1. Python (Backend)
 * **PEP 8:** Kod stili PEP 8 yönergelerine tam uyumlu olmalıdır.
 * **Tip İpuçları ve Açıklamalar:** Fonksiyon parametreleri ve dönüş tipleri açık olmalı; kritik algoritmalar Türkçe docstring ile belgelenmelidir.
-* **Qt/Arayüz Ayrımı:** Backend iş mantığı (`InstagramService`, `OcrService` vb.) Qt bağımlılıklarından (`QObject`, `Signal`) tamamen yalıtılmış olmalıdır. Qt ile bağ yalnızca [[backend-servisleri|QmlBridge]] üzerinden kurulur.
+* **Qt/Arayüz Ayrımı:** Backend iş mantığı (`InstagramService`, `OcrService` vb.) Qt bağımlılıklarından (`QObject`, `Signal`) tamamen yalıtılmış olmalıdır. Qt ile bağ yalnızca [[backend-servisleri|köprü sınıfları]] üzerinden kurulur.
 * **Hata Yönetimi:** Beklenmeyen hatalar sessizce yutulmamalı (`except: pass` yerine spesifik hata yakalanmalı veya loglanmalıdır). Arayüz iş parçacığını dondurmamak için tüm ağ ve ağır disk/görüntü işlemleri [[backend-servisleri|Worker]] aracılığıyla arka planda çalıştırılmalıdır.
 
 ### 2.2. QML ve Tasarım Sistemi
