@@ -9,6 +9,7 @@ Bu doküman, `backend/` dizininde yer alan modüllerin, servis sınıflarının 
 | Modül / Sınıf | Dosya | Sorumluluk |
 | :--- | :--- | :--- |
 | **`Backend` (QmlBridge)** | `backend/qml_bridge.py` | QML'e maruz bırakılan tek nesnedir. Qt sinyalleri/slotları ve iş parçacığı havuzunu yönetir. |
+| **`summaries`** | `backend/summaries.py` | Toplu indirme, ekleme ve çıkarma sonucunu özete çevirir. Qt'siz. Özet anahtarları yalnızca `job_summary` içinde tanımlanır; QML'in okuyacağı yeni anahtar oraya eklenir. |
 | **`InstagramService`** | `backend/instagram_service.py` | `instagrapi` istemcisini sarar. Giriş, koleksiyon listeleme, medya çekme ve silme operasyonlarını yürütür. |
 | **`OcrService`** | `backend/ocr_service.py` | Tesseract OCR ve FFmpeg motorlarını yönetir. Görsel ve video karelerinden metin tanır. |
 | **`AccountStore`** | `backend/account_store.py` | Eklenen hesap adları ve son kullanılan hesap (`QSettings`). Şifre ve oturum tutmaz. |
