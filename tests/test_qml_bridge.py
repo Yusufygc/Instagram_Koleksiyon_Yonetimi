@@ -13,7 +13,8 @@ from test_account_store import temp_settings
 from backend.account_store import AccountStore
 from backend.errors import AppError
 from backend.instagram_service import SessionExpired
-from backend.qml_bridge import Backend, download_summary
+from backend.qml_bridge import Backend
+from backend.summaries import download_summary
 
 
 class FakeInstagram:

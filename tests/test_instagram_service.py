@@ -11,7 +11,7 @@ from instagrapi.extractors import extract_media_v1
 
 from backend.errors import AppError
 from backend.instagram_service import InstagramService, SessionExpired, _new_client
-from backend.qml_bridge import removal_summary
+from backend.summaries import removal_summary
 
 
 class FakeClient:

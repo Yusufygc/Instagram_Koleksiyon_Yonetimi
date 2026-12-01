@@ -2,7 +2,6 @@ import logging
 import os
 import threading
 
-import requests
 from instagrapi import exceptions as ig
 from PySide6.QtCore import QObject, QThreadPool, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
@@ -15,6 +14,7 @@ from .download_service import TIMEOUT, DownloadService
 from .errors import friendly_message
 from .instagram_service import InstagramService, SessionExpired
 from .ocr_service import OcrService
+from .summaries import add_summary, download_summary, job_summary, removal_summary
 from .workers import Worker
 
 logger = logging.getLogger(__name__)
@@ -29,97 +29,6 @@ _COVER_DELAY = 0.5
 # Bunlardan biri gelirse hesaba dönmek için şifre gerekir.
 _NEEDS_PASSWORD = (SessionExpired, ig.LoginRequired, ig.BadPassword)
 _EXPIRED = "Oturumun süresi dolmuş. Şifreni girerek yeniden bağlan."
-
-# Yazma isteği bu hatalarla biterse sunucuda uygulanıp uygulanmadığı bilinemez.
-_UNCERTAIN = (requests.ConnectionError, requests.Timeout, ig.ClientConnectionError)
-_MAYBE_APPLIED = "Son istek Instagram'da uygulanmış olabilir. Listeyi yenile (F5)."
-
-
-def _problem_parts(result, counts):
-    """Yarım kalan toplu işlem için ortak açıklama cümleleri."""
-    parts = ["İşlem iptal edildi." if result["cancelled"]
-             else "İşlem tamamlanamadı."]
-    # Liste indirilirken iptal edilirse gönderi sayısı henüz bilinmez.
-    if result["total"]:
-        parts.append(counts)
-    if result["failed"]:
-        parts.append(f"{result['failed']} gönderide hata oluştu.")
-    return parts
-
-
-def _error_parts(error):
-    """Yazma işlemini yarıda bırakan hatanın açıklaması."""
-    if error is None:
-        return []
-    extra = [_MAYBE_APPLIED] if isinstance(error, _UNCERTAIN) else []
-    return [friendly_message(error), *extra]
-
-
-def download_summary(result):
-    """Toplu indirme özeti. removedIds boştur: indirme listeyi değiştirmez."""
-    counts = f"{result['saved']} gönderi indirildi."
-    if result["existing"]:
-        counts += f" {result['existing']} gönderi zaten vardı."
-    complete = result["saved"] + result["existing"] == result["total"]
-
-    if complete:
-        message = counts
-    else:
-        parts = _problem_parts(result, counts)
-        if result["error"] is not None:
-            parts.append(friendly_message(result["error"]))
-        message = " ".join(parts)
-
-    return {"kind": "download", "removedIds": [], "addedCount": 0,
-            "deleted": False, "success": complete, "message": message}
-
-
-def add_summary(result):
-    """Koleksiyona ekleme sonucunun özeti. removedIds hep boştur: sayfalar
-    hiçbir gönderiyi listeden silmemeli."""
-    added, total = len(result["added_ids"]), result["total"]
-    counts = f"{added}/{total} gönderi koleksiyona eklendi."
-    complete = added == total
-
-    if complete:
-        message = counts
-    else:
-        parts = _problem_parts(result, counts)
-        if added:
-            parts.append("Eklenenler koleksiyonda kalır.")
-        parts += _error_parts(result["error"])
-        message = " ".join(parts)
-
-    return {"kind": "add", "removedIds": [], "addedCount": added,
-            "deleted": False, "success": complete, "message": message}
-
-
-def removal_summary(kind, result):
-    """Çıkarma/silme sonucunu kullanıcıya gösterilecek özete çevirir."""
-    removed, total = len(result["removed_ids"]), result["total"]
-    counts = f"{removed}/{total} gönderi kaydedilenlerden çıkarıldı."
-    deleted = result.get("deleted", False)
-    complete = removed == total and (kind != "delete" or deleted)
-
-    if complete:
-        message = f"Koleksiyon silindi. {counts}" if kind == "delete" else counts
-    else:
-        parts = _problem_parts(result, counts)
-        if kind == "delete":
-            parts.append("Koleksiyon silinmedi.")
-        if removed:
-            parts.append("Çıkarılan gönderiler geri gelmez.")
-        parts += _error_parts(result["error"])
-        message = " ".join(parts)
-
-    return {
-        "kind": kind,
-        "removedIds": result["removed_ids"],
-        "deleted": deleted,
-        "success": complete,
-        "message": message,
-    }
-
 
 class Backend(QObject):
     """QML'e açılan ince arayüz katmanı: iş mantığını InstagramService ve
@@ -467,9 +376,7 @@ class Backend(QObject):
             self.removalFinished.emit(collection_pk, summary)
 
         def on_error(exc):
-            finish({"kind": kind, "removedIds": [], "addedCount": 0,
-                    "deleted": False, "success": False,
-                    "message": friendly_message(exc)})
+            finish(job_summary(kind, friendly_message(exc)))
 
         self._run(lambda: operation(self.removalProgress.emit, cancel.is_set),
                   lambda result: finish(summarize(result)),
