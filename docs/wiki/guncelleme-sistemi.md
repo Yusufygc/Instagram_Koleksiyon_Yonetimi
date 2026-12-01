@@ -24,7 +24,8 @@ Kapatma: penceredeki "Açılışta güncellemeleri denetle" kutusu veya `INSTAGR
 * Yönlendirme yalnızca `github.com` ve `*.githubusercontent.com` adreslerine kabul edilir.
 * Dosya adı sıkı desene uymalıdır; başka dosya indirilmez ve başlatılmaz.
 * Boyut en çok 400 MB ve yayındaki boyutla birebir aynı olmalıdır.
-* **SHA-256 zorunludur** (GitHub `digest` alanı, yoksa `.sha256` dosyası). Özet yoksa güncelleme reddedilir; uyuşmazsa dosya silinir.
+* **SHA-256 zorunludur** (GitHub `digest` alanı, yoksa `.sha256` dosyası). `digest` yalnızca tam `sha256:<64 onaltılık>` biçimindeyse kullanılır. Özet yoksa güncelleme reddedilir; uyuşmazsa dosya silinir.
+* İndirme hangi hatayla biterse bitsin `.part` dosyası silinir (silinemeyeni sonraki açılış temizler). Yarıda kopan yanıt, dolu disk, klasör ve kilitli hedef hataları `UpdateError` olur. Doğrulanan dosya eskisinin üzerine tek adımda yazılır; yazılamazsa eskisi kalır.
 * "Sürüm sayfası" adresi yanıttan alınmaz, uygulamada oluşturulur. Sürüm notları düz metin gösterilir.
 
 **Sınır:** dosya da özet de GitHub'dan gelir. GitHub hesabı ele geçirilirse sahte dosya ve sahte özet yayınlanabilir; imza olmadığı için fark edilemez.
