@@ -47,7 +47,7 @@ gh release view v1.1.0
 
 ## 3. Yayından Sonra
 
-* İş akışı günlüğünde "Kararlı exe özeti onaylananla aynı" satırı görülmeli. **İlk yayında en olası hata budur:** GitHub'daki derleme farklı özet verirse yayın durur ([[build-ve-dagitim|Exe'yi bilerek değiştirmek]]). Kapı atlanmaz.
+* İş akışı günlüğünde "Kararlı exe özeti onaylananla aynı" satırı görülmeli. `v1.1.0` yayınında aynı çıktı. GitHub'daki derleme farklı özet verirse yayın durur ([[build-ve-dagitim|Exe'yi bilerek değiştirmek]]). Kapı atlanmaz.
 * Yayınlanan dosya indirilip gerçek bir makinede denenmeli. GitHub'daki Windows'ta SAC yoktur.
 * Uygulama içi güncelleme ancak iki yayından sonra uçtan uca denenebilir.
 
@@ -65,6 +65,8 @@ gh release view v1.1.0
 ---
 
 ## 5. Güvenlik Taraması
+
+İlk yayın: `v1.1.0` (2026-12-01).
 
 `pip-audit` ayrı bir iş olarak `ci.yml` içindedir ve dağıtılan sürümleri (`requirements-lock.txt`) tarar; yayın ona bağlı değildir. Düzeltmesi olmayan bulgu CI'ı kırmızı bırakabilir. İş akışı gevşetilmez; karar sürüm sahibinindir.
 
