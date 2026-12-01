@@ -4,6 +4,12 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-12-01] FIX | Güncelleme indirmesinin hata yolları ve sadeleştirme
+- `release_to_update` ve `download_installer` küçük yardımcılara bölündü; ikisi de ölçüm eşiklerinin altında.
+- Giderilen hatalar: yarıda kopan yanıt (`IncompleteRead`) yakalanmıyor ve `.part` kalıyordu; klasör oluşturma ve dosya taşıma hataları ham `OSError` veriyordu; sayı olmayan `size` ham hata veriyordu; eski indirme, yenisi taşınamadan siliniyordu.
+- `digest` artık yalnızca tam biçimde kabul edilir; bozuksa `.sha256` dosyasına bakılır.
+- 304 test ve lint geçti. Gerçek GitHub yayınıyla denenmedi.
+
 ## [2026-12-01] REVIEW | OCR köprüsü ayrıldı
 - OCR slotları ve sinyalleri `Backend`'den `backend/ocr_bridge.py` dosyasına taşındı; QML `ocrBridge` kullanıyor.
 - Karar: üç köprüde tekrarlanacak arka plan teslim kodu `workers.JobBridge` tabanına alındı.
