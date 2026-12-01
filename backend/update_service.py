@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+import contextlib
 from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass
 import hashlib
+import http.client
 import json
 import logging
 import os
@@ -38,6 +40,9 @@ WINERROR_BLOCKED = (4551, 1260)  # Akıllı Uygulama Denetimi / grup ilkesi enge
 
 _VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 _SHA256_RE = re.compile(r"\b([0-9a-fA-F]{64})\b")
+_DIGEST_RE = re.compile(r"sha256:([0-9a-f]{64})", re.IGNORECASE)
+# URLError bir OSError'dur. Yarıda kopan yanıt (IncompleteRead) ise HTTPException'dır.
+_NETWORK_ERRORS = (OSError, http.client.HTTPException)
 _INSTALLER_NAME_RE = re.compile(rf"^{re.escape(APP_NAME)}-Setup-\d+\.\d+\.\d+\.exe$")
 
 Response = BinaryIO
@@ -166,11 +171,40 @@ def fetch_latest_release(repo: str = RELEASE_REPO, opener: Opener | None = None)
         if exc.code == 404:  # depoda henüz yayın yok: güncelleme de yok (hata değil)
             return {}
         raise UpdateError(f"Güncelleme sunucusuna ulaşılamadı: {exc}") from exc
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    except (*_NETWORK_ERRORS, ValueError) as exc:
         raise UpdateError(f"Güncelleme sunucusuna ulaşılamadı: {exc}") from exc
     if not isinstance(payload, dict):
         raise UpdateError("Güncelleme sunucusu beklenmeyen bir yanıt verdi.")
     return payload
+
+
+def _find_asset(assets: list[Any], name: str) -> dict[str, Any] | None:
+    return next((a for a in assets if isinstance(a, dict) and a.get("name") == name), None)
+
+
+def _installer_size(asset: dict[str, Any]) -> int:
+    try:
+        size = int(asset.get("size") or 0)
+    except (TypeError, ValueError):
+        size = 0
+    if not 0 < size <= MAX_INSTALLER_BYTES:
+        raise UpdateError("Kurulum dosyasının boyutu geçersiz; güncelleme reddedildi.")
+    return size
+
+
+def _digest_sha256(asset: dict[str, Any]) -> str | None:
+    """GitHub `digest` alanındaki özet; alan tam `sha256:<64 onaltılık>` değilse None."""
+    match = _DIGEST_RE.fullmatch(str(asset.get("digest") or ""))
+    return match.group(1).lower() if match else None
+
+
+def _checksum_url(asset: dict[str, Any] | None, repo: str) -> str | None:
+    """`.sha256` dosyasının doğrulanmış adresi; dosya yayında yoksa None."""
+    url = str(asset.get("browser_download_url", "")) if asset else ""
+    if not url:
+        return None
+    validate_download_url(url, repo)
+    return url
 
 
 def release_to_update(release: dict[str, Any], current_version: str, repo: str = RELEASE_REPO) -> UpdateInfo | None:
@@ -182,45 +216,26 @@ def release_to_update(release: dict[str, Any], current_version: str, repo: str =
     if parsed is None or not is_newer(tag, current_version):
         return None
     version = ".".join(str(part) for part in parsed)
-    expected_name = installer_asset_name(version)
+    name = installer_asset_name(version)
 
     assets = release.get("assets")
     if not isinstance(assets, list):
         return None
-    installer: dict[str, Any] | None = None
-    sha_asset: dict[str, Any] | None = None
-    for asset in assets:
-        if not isinstance(asset, dict):
-            continue
-        if asset.get("name") == expected_name:
-            installer = asset
-        elif asset.get("name") == f"{expected_name}.sha256":
-            sha_asset = asset
+    installer = _find_asset(assets, name)
     if installer is None:
         return None
-
     url = str(installer.get("browser_download_url", ""))
     validate_download_url(url, repo)
-    size = int(installer.get("size", 0) or 0)
-    if size <= 0 or size > MAX_INSTALLER_BYTES:
-        raise UpdateError("Kurulum dosyasının boyutu geçersiz; güncelleme reddedildi.")
 
-    digest = str(installer.get("digest") or "")
-    sha256 = digest.split(":", 1)[1].lower() if digest.lower().startswith("sha256:") and _SHA256_RE.search(digest) else None
-    sha_url = str(sha_asset.get("browser_download_url", "")) if sha_asset else None
-    if sha_url:
-        validate_download_url(sha_url, repo)
-
-    notes = str(release.get("body") or "")[:MAX_NOTES_CHARS]
     return UpdateInfo(
         version=version,
         tag=tag,
-        asset_name=expected_name,
+        asset_name=name,
         download_url=url,
-        size=size,
-        sha256=sha256,
-        sha256_url=sha_url,
-        notes=notes,
+        size=_installer_size(installer),
+        sha256=_digest_sha256(installer),
+        sha256_url=_checksum_url(_find_asset(assets, f"{name}.sha256"), repo),
+        notes=str(release.get("body") or "")[:MAX_NOTES_CHARS],
         # Yanıttaki bağlantı kullanılmaz: tarayıcıda yalnızca bu deponun sayfası açılır.
         html_url=f"https://github.com/{repo}/releases/tag/{tag}",
     )
@@ -241,7 +256,7 @@ def resolve_sha256(info: UpdateInfo, opener: Opener | None = None) -> str:
         try:
             with (opener or default_opener())(_request(info.sha256_url, accept="text/plain")) as response:
                 text = _read_limited(response, MAX_SHA_FILE_BYTES).decode("utf-8", errors="replace")
-        except (urllib.error.URLError, OSError) as exc:
+        except _NETWORK_ERRORS as exc:
             raise UpdateError(f"Özet dosyası indirilemedi: {exc}") from exc
         match = _SHA256_RE.search(text)
         if match:
@@ -268,6 +283,24 @@ def cleanup_downloads(current_version: str = __version__, folder: Path | None = 
             logger.info("Eski kurulum dosyası şimdilik silinemedi: %s", exc)
 
 
+def _write_verified_size(response: Response, path: Path, size: int, progress: ProgressCallback | None) -> str:
+    """Yanıtı `path` dosyasına yazıp SHA-256 özetini döndürür; bildirilen boyuttan fazlasında veya azında durur."""
+    hasher = hashlib.sha256()
+    received = 0
+    with path.open("wb") as out:
+        for chunk in iter(lambda: response.read(CHUNK_BYTES), b""):
+            received += len(chunk)
+            if received > min(size, MAX_INSTALLER_BYTES):
+                raise UpdateError("İndirilen dosya beklenenden büyük; işlem durduruldu.")
+            hasher.update(chunk)
+            out.write(chunk)
+            if progress is not None:
+                progress(received, size)
+    if received != size:
+        raise UpdateError("İndirilen dosyanın boyutu Release ile uyuşmuyor; dosya silindi.")
+    return hasher.hexdigest()
+
+
 def download_installer(
     info: UpdateInfo,
     dest_dir: Path | None = None,
@@ -275,48 +308,28 @@ def download_installer(
     opener: Opener | None = None,
     repo: str = RELEASE_REPO,
 ) -> Path:
-    """Kurulum dosyasını indirir; ad, adres, boyut ve SHA-256 doğrulanır. Uyuşmazlıkta dosya silinir."""
+    """Kurulum dosyasını indirir; ad, adres, boyut ve SHA-256 doğrulanır. Doğrulanmayan dosya kalmaz."""
     validate_download_url(info.download_url, repo)
     if info.asset_name != installer_asset_name(info.version):
         raise UpdateError("Kurulum dosyası adı beklenen desene uymuyor; indirme reddedildi.")
     expected_sha = resolve_sha256(info, opener)
 
     target_dir = dest_dir or update_download_dir()
-    target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / info.asset_name
     partial = target.with_suffix(".exe.part")
-
-    hasher = hashlib.sha256()
-    received = 0
     try:
+        target_dir.mkdir(parents=True, exist_ok=True)
         with (opener or default_opener())(_request(info.download_url, accept="application/octet-stream")) as response:
-            with partial.open("wb") as out:
-                while True:
-                    chunk = response.read(CHUNK_BYTES)
-                    if not chunk:
-                        break
-                    received += len(chunk)
-                    if received > min(info.size, MAX_INSTALLER_BYTES):
-                        raise UpdateError("İndirilen dosya beklenenden büyük; işlem durduruldu.")
-                    hasher.update(chunk)
-                    out.write(chunk)
-                    if progress is not None:
-                        progress(received, info.size)
-    except (urllib.error.URLError, OSError) as exc:
-        partial.unlink(missing_ok=True)
+            actual_sha = _write_verified_size(response, partial, info.size, progress)
+        if actual_sha != expected_sha.lower():
+            raise UpdateError("SHA-256 özeti uyuşmuyor; dosya silindi ve güncelleme iptal edildi.")
+        partial.replace(target)  # var olan eski indirmenin üzerine tek adımda yazar
+    except _NETWORK_ERRORS as exc:
         raise UpdateError(f"İndirme başarısız: {exc}") from exc
-    except UpdateError:
-        partial.unlink(missing_ok=True)
-        raise
-
-    if received != info.size:
-        partial.unlink(missing_ok=True)
-        raise UpdateError("İndirilen dosyanın boyutu Release ile uyuşmuyor; dosya silindi.")
-    if hasher.hexdigest().lower() != expected_sha.lower():
-        partial.unlink(missing_ok=True)
-        raise UpdateError("SHA-256 özeti uyuşmuyor; dosya silindi ve güncelleme iptal edildi.")
-    target.unlink(missing_ok=True)
-    partial.replace(target)
+    finally:
+        # Başarıda dosya zaten taşınmıştır. Silinemeyeni sonraki açılış temizler.
+        with contextlib.suppress(OSError):
+            partial.unlink(missing_ok=True)
     return target
 
 

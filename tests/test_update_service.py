@@ -1,6 +1,7 @@
 """Güncelleme servisinin güvenlik kuralları. Ağ sahte `opener` ile; hiçbir
 istek gitmez, hiçbir program başlatılmaz."""
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -30,6 +31,20 @@ def release(**changes):
     return payload
 
 
+class BrokenResponse(io.BytesIO):
+    """good_reads parça verip bağlantısı kopan yanıt."""
+
+    def __init__(self, data, good_reads=1):
+        super().__init__(data)
+        self.good_reads = good_reads
+
+    def read(self, size=-1):
+        self.good_reads -= 1
+        if self.good_reads < 0:
+            raise http.client.IncompleteRead(b"")
+        return super().read(4)
+
+
 def opener_for(responses, seen=None):
     def open_request(request):
         if seen is not None:
@@ -37,7 +52,7 @@ def opener_for(responses, seen=None):
         value = responses[request.full_url]
         if isinstance(value, Exception):
             raise value
-        return io.BytesIO(value)
+        return value if isinstance(value, io.IOBase) else io.BytesIO(value)
     return open_request
 
 
@@ -78,6 +93,38 @@ class ReleaseTests(unittest.TestCase):
         for size in (0, us.MAX_INSTALLER_BYTES + 1):
             with self.assertRaises(us.UpdateError):
                 us.release_to_update(release(asset={"size": size}), "1.0.0")
+
+    def test_size_that_is_not_a_number_is_rejected(self):
+        for size in ("büyük", [1], None):
+            with self.subTest(size=size), self.assertRaises(us.UpdateError):
+                us.release_to_update(release(asset={"size": size}), "1.0.0")
+
+    def test_only_a_well_formed_digest_is_trusted(self):
+        for digest in (f"sha256:x {SHA}", f"sha256:{SHA}00", f"md5:{SHA}", SHA):
+            with self.subTest(digest=digest):
+                info = us.release_to_update(release(asset={"digest": digest}), "1.0.0")
+                self.assertIsNone(info.sha256)
+        upper = release(asset={"digest": "SHA256:" + SHA.upper()})
+        self.assertEqual(us.release_to_update(upper, "1.0.0").sha256, SHA)
+
+    def test_malformed_asset_list_is_ignored(self):
+        self.assertIsNone(us.release_to_update(release(assets="x"), "1.0.0"))
+        payload = release()
+        payload["assets"].insert(0, "bozuk")
+        self.assertEqual(us.release_to_update(payload, "1.0.0").asset_name, NAME)
+
+    def test_untrusted_checksum_address_is_rejected(self):
+        payload = release()
+        payload["assets"].append({"name": NAME + ".sha256",
+                                  "browser_download_url": "https://kotu.example/s"})
+        with self.assertRaises(us.UpdateError):
+            us.release_to_update(payload, "1.0.0")
+
+    def test_connection_lost_while_checking_is_an_update_error(self):
+        url = f"https://api.github.com/repos/{REPO}/releases/latest"
+        with self.assertRaises(us.UpdateError):
+            us.check_for_update("1.0.0", REPO,
+                                opener_for({url: BrokenResponse(b"{}", good_reads=0)}))
 
     def test_repository_without_releases_means_no_update(self):
         url = f"https://api.github.com/repos/{REPO}/releases/latest"
@@ -127,6 +174,58 @@ class DownloadTests(unittest.TestCase):
     def test_wrong_size_is_deleted(self):
         self.refused(self.info(), DATA + b"fazla")
         self.refused(self.info(), DATA[:-1])
+
+    def test_connection_lost_midway_leaves_nothing(self):
+        self.refused(self.info(), BrokenResponse(DATA))
+
+    def test_connection_lost_on_the_checksum_file_leaves_nothing(self):
+        payload = release(asset={"digest": ""})
+        payload["assets"].append({"name": NAME + ".sha256",
+                                  "browser_download_url": BASE + NAME + ".sha256"})
+        info = us.release_to_update(payload, "1.0.0")
+        self.refused(info, extra={BASE + NAME + ".sha256": BrokenResponse(b"a", good_reads=0)})
+
+    def test_full_disk_leaves_nothing(self):
+        real_open = Path.open
+
+        def full_disk(path, mode="r", *args, **kwargs):
+            handle = real_open(path, mode, *args, **kwargs)
+            if "w" in mode:
+                handle.write = mock.Mock(side_effect=OSError("disk dolu"))
+            return handle
+
+        with mock.patch.object(Path, "open", full_disk):
+            self.refused(self.info())
+
+    def test_locked_target_is_reported_and_keeps_the_old_file(self):
+        target = self.folder / NAME
+        target.write_bytes(b"eski")
+        with mock.patch("os.replace", side_effect=PermissionError("kilitli")), \
+                self.assertRaises(us.UpdateError):
+            self.download(self.info())
+        self.assertEqual({p.name: p.read_bytes() for p in self.folder.iterdir()},
+                         {NAME: b"eski"})
+
+    def test_older_download_with_the_same_name_is_overwritten(self):
+        (self.folder / NAME).write_bytes(b"eski")
+        self.assertEqual(self.download(self.info()).read_bytes(), DATA)
+        self.assertEqual([p.name for p in self.folder.iterdir()], [NAME])
+
+    def test_folder_that_cannot_be_created_is_reported(self):
+        blocker = self.folder / "dosya"
+        blocker.write_bytes(b"x")
+        with self.assertRaises(us.UpdateError):
+            us.download_installer(self.info(), blocker / "alt",
+                                  opener=opener_for({BASE + NAME: DATA}))
+
+    def test_unexpected_error_still_removes_the_partial_file(self):
+        def broken(done, total):
+            raise RuntimeError("beklenmedik")
+
+        with self.assertRaises(RuntimeError):
+            us.download_installer(self.info(), self.folder, progress=broken,
+                                  opener=opener_for({BASE + NAME: DATA}))
+        self.assertEqual(list(self.folder.iterdir()), [])
 
     def test_missing_checksum_refuses_the_update(self):
         self.refused(self.info(digest=""))
