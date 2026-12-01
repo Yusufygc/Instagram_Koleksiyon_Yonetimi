@@ -4,6 +4,11 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-12-01] REVIEW | Aşama B kapatıldı
+- Karar: kalan büyük yapılar (17b) bölünmedi; gerekçeler [[denetim-2026-12-01]] sayfasında.
+- Son doğrulama: 304 test ve lint geçti; exe özeti onaylananla aynı; paket öz sınaması ve yalıtık paketli açılış (8 sn) geçti; Inno derlemesi dört lisans dosyasını paketledi.
+- Kurulum denemesi (kayıt defterine dokunur), gerçek Instagram hesabı ve GitHub Actions çalıştırılmadı.
+
 ## [2026-12-01] FIX | Güncelleme indirmesinin hata yolları ve sadeleştirme
 - `release_to_update` ve `download_installer` küçük yardımcılara bölündü; ikisi de ölçüm eşiklerinin altında.
 - Giderilen hatalar: yarıda kopan yanıt (`IncompleteRead`) yakalanmıyor ve `.part` kalıyordu; klasör oluşturma ve dosya taşıma hataları ham `OSError` veriyordu; sayı olmayan `size` ham hata veriyordu; eski indirme, yenisi taşınamadan siliniyordu.
