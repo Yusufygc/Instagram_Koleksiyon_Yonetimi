@@ -57,6 +57,7 @@ Son güncelleme: 2026-12-01.
 * **Taşıma:** gönderiyi bir koleksiyondan çıkarıp kaydedilenlerde tutma desteklenmiyor; yalnızca ekleme var.
 * **İki adımlı doğrulama:** kod girişi yok.
 * Tarih sıralaması paylaşım tarihine göredir; kaydetme tarihi verisi yoktur.
+* `Backend` ve birkaç büyük yapı ölçüm eşiklerinin üstündedir; gerekçe [[denetim-2026-12-01]] sayfasında.
 
 ---
 
