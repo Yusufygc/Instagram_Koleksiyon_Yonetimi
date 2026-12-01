@@ -4,6 +4,12 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-12-01] REVIEW | OCR köprüsü ayrıldı
+- OCR slotları ve sinyalleri `Backend`'den `backend/ocr_bridge.py` dosyasına taşındı; QML `ocrBridge` kullanıyor.
+- Karar: üç köprüde tekrarlanacak arka plan teslim kodu `workers.JobBridge` tabanına alındı.
+- 292 test ve lint geçti. Gerçek `main()` yalıtık çalıştırılıp yerel bir görsel gerçek Tesseract ile tarandı; metin önizlemede göründü. Exe yeniden derlenmedi.
+- `Backend` hâlâ denetim eşiklerinin üstünde; hedefli kapsamda daha fazla bölünmedi.
+
 ## [2026-12-01] REVIEW | Toplu işlem özetleri ayrı modülde
 - Özet işlevleri `qml_bridge.py` içinden `backend/summaries.py` dosyasına taşındı. Dört yerde elle kurulan sözlük `job_summary` ile birleştirildi; çıkarma özetinde eksik olan `addedCount` artık 0 olarak geliyor.
 - Karar: denetimin önerdiği `JobSummary` dataclass eklenmedi; QML sözlük okuduğu için tek kurucu işlev yeterli.
