@@ -4,6 +4,12 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-12-01] CHORE | İlk yayın v1.1.0
+- `master` push edildi; CI `test` ve `audit` işleri geçti.
+- `v1.1.0` etiketi `bcb5ce8` üzerine kondu. Yerelde duran, hiç push edilmemiş eski `v1.1.0` etiketi taşındı; sürüm numarası değişmedi.
+- Release iş akışının tüm adımları geçti: soy ve sürüm denetimi, testler, exe özet kapısı (onaylananla aynı), paket öz sınaması. Kurulum dosyası ve `.sha256` yayınlandı.
+- Uygulamanın güncelleme denetimi yayını 1.0.0 için yeni sürüm, 1.1.0 için güncel olarak okudu. Kurulum dosyası indirilmedi ve kurulmadı.
+
 ## [2026-12-01] REVIEW | Aşama B kapatıldı
 - Karar: kalan büyük yapılar (17b) bölünmedi; gerekçeler [[denetim-2026-12-01]] sayfasında.
 - Son doğrulama: 304 test ve lint geçti; exe özeti onaylananla aynı; paket öz sınaması ve yalıtık paketli açılış (8 sn) geçti; Inno derlemesi dört lisans dosyasını paketledi.
