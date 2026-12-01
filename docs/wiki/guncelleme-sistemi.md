@@ -40,7 +40,7 @@ Kapatma: penceredeki "Açılışta güncellemeleri denetle" kutusu veya `INSTAGR
 
 ## 4. Sınırlar
 
-* **Gerçek bir yayınla uçtan uca denenmedi.** Henüz hiç yayın yok.
+* **Gerçek bir yayınla uçtan uca denenmedi.** `v1.1.0` yayınında yalnızca denetim adımı denendi (yayın, dosya adı, boyut ve özet doğru okundu); indirme ve kurulum sonraki yayını gerektirir.
 * İndirme için iptal düğmesi yok; uygulama kapatılırsa indirme iptal edilir ve yarım dosya silinir.
 * Süren bir denetim varken uygulama kapatılırsa ağ zaman aşımı (15 sn) kadar bekleyebilir.
 * Güncelleme sırasında süren toplu bir işlem için ayrıca uyarı verilmez.
