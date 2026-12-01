@@ -14,7 +14,7 @@ Instagram Koleksiyon Yöneticisi projesinin mimarisini, iş mantığını, görs
 ## 2. Mimari ve Tasarım
 
 * [[mimari]]: Python (PySide6) ve Qt Quick (QML) temelli katmanlı mimari yapısı, yalıtım ilkeleri ve iş parçacığı havuzu modeli.
-* [[backend-servisleri]]: `InstagramService`, `OcrService`, `AccountStore`, `CredentialsStore`, `SessionStore`, `CollectionListStore` servisleri ve Python-QML köprüsünün (`QmlBridge`) sorumlulukları ve işleyişi.
+* [[backend-servisleri]]: `InstagramService`, `OcrService`, `AccountStore`, `CredentialsStore`, `SessionStore`, `CollectionListStore` servisleri ve Python-QML köprülerinin (`Backend`, `OcrBridge`) sorumlulukları ve işleyişi.
 * [[arayuz-katmani]]: `Theme.qml` tasarım sistemi, sayfa akışları, modal pencereler ve evrensel `MediaViewer` bileşeninin yapısı.
 
 ---
