@@ -4,6 +4,11 @@ Bu dosya, projede gerçekleştirilen mimari kararların, özellik eklemelerinin,
 
 ---
 
+## [2026-12-01] REVIEW | Toplu işlem özetleri ayrı modülde
+- Özet işlevleri `qml_bridge.py` içinden `backend/summaries.py` dosyasına taşındı. Dört yerde elle kurulan sözlük `job_summary` ile birleştirildi; çıkarma özetinde eksik olan `addedCount` artık 0 olarak geliyor.
+- Karar: denetimin önerdiği `JobSummary` dataclass eklenmedi; QML sözlük okuduğu için tek kurucu işlev yeterli.
+- 285 test ve lint geçti.
+
 ## [2026-12-01] LINT | Sayfa testlerinde sabit beklemeler kaldırıldı
 - Arka plan sonucunu bekleyen sabit süreler `settle()` ile değiştirildi; yalnızca test dosyası değişti.
 - Doğrulama: görev başına 0,8 sn gecikmeyle önce 31 test kırıldı, sonra 63/63 geçti. Tam paket 283 test; süre 148 sn'den 108 sn'ye indi.
