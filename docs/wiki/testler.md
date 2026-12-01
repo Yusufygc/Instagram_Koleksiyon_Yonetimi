@@ -23,6 +23,7 @@ Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instag
 | `test_build_verify.py` | Denemenin yalıtımı ve gerçek kurulum kaydının korunması (sahte `winreg`) |
 | `test_isolation.py`, `test_selftest.py` | Yalıtık çalışma ve paket öz sınaması |
 | `test_errors.py` | Kullanıcıya gösterilen hata mesajları |
+| `test_ocr_bridge.py` | OCR sonucu ve hatasının istek numarasıyla dönmesi (sahte servis); QML'e ulaşması `test_qml_pages.py` içinde sınanır |
 | `test_ocr_service.py` | Büyütme bellek sınırı, dış girdi denetimi, ffmpeg komutu ve hata metinleri (Tesseract, ffmpeg ve ağ sahte) |
 | `test_log_setup.py` | Günlük dosyası; adres ve yanıt gövdesi gizleme |
 | `test_qml_bridge.py` | Sonuç teslimi, iptal, tek seferde tek yazma işlemi, özet mesajları |
@@ -35,7 +36,7 @@ Testler `unittest` ile yazılmıştır ve sahte istemcilerle çalışır; Instag
 ---
 
 ## 2. Test Yazarken Dikkat Edilecekler
-* `main.qml` yükleyen testler `updateBridge` bağlam özelliğini sahte servisle vermelidir; testler GitHub'a istek göndermez.
+* `main.qml` yükleyen testler `updateBridge` ve `ocrBridge` bağlam özelliklerini sahte servisle vermelidir; testler GitHub'a istek göndermez ve Tesseract çalıştırmaz.
 * CI `pytest` kullanır (`pytest.ini`); `unittest` komutu da çalışır. Lint: `ruff check .`
 * Sahte veriler gerçek türleri taklit etmelidir. Kimliği kısa metin veren sahte veri, uzun sayısal kimliklerin QML'de bozulmasını gizlemişti. Kimlik davranışı `BigIdClient` ile (gerçek `instagrapi` ayrıştırıcısı) sınanır.
 * `Backend` kurulurken sahte `credentials_store`, `list_store` ve geçici dosya kullanan `account_store` verilmelidir; aksi halde test gerçek kayıt defterine yazar.
