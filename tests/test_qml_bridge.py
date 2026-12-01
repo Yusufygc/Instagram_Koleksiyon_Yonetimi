@@ -110,11 +110,6 @@ class FakeCredentials:
         return legacy
 
 
-class FakeOcr:
-    def extract_text(self, *args):
-        return "metin"
-
-
 class FakeDownloads:
     def __init__(self):
         self.release = threading.Event()
@@ -165,15 +160,14 @@ class BridgeTests(unittest.TestCase):
     def setUp(self):
         self.instagram = FakeInstagram()
         self.downloads = FakeDownloads()
-        self.backend = Backend(self.instagram, FakeCredentials(), FakeOcr(),
+        self.backend = Backend(self.instagram, FakeCredentials(),
                                download_service=self.downloads,
                                folder_store=FakeFolderStore(),
                                account_store=AccountStore(temp_settings(self)))
         self.addCleanup(self.backend.shutdown)
         self.events = []
         for name in ("mediasPage", "mediasLoaded", "mediasFailed", "removalStarted",
-                     "removalProgress", "removalFinished", "textRecognized",
-                     "downloadFinished"):
+                     "removalProgress", "removalFinished", "downloadFinished"):
             getattr(self.backend, name).connect(self._recorder(name))
 
     def _recorder(self, name):
@@ -360,12 +354,6 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(self.named("removalFinished")[0][1]["message"],
                          "Bu koleksiyon silinemez.")
 
-    def test_ocr_result_carries_request_id(self):
-        self.backend.recognizeTextInRegion(42, "x", 0, 0, 1, 1)
-        self.assertTrue(pump(lambda: self.named("textRecognized")))
-        self.assertEqual(self.named("textRecognized")[0], (42, "metin"))
-
-
 class FakeLists:
     def __init__(self):
         self.saved = {}
@@ -385,7 +373,7 @@ class AccountTests(unittest.TestCase):
         self.accounts = AccountStore(temp_settings(self))
         for name in accounts:
             self.accounts.add(name)
-        self.backend = Backend(self.instagram, self.credentials, FakeOcr(),
+        self.backend = Backend(self.instagram, self.credentials,
                                FakeLists(), FakeDownloads(), FakeFolderStore(),
                                account_store=self.accounts)
         self.addCleanup(self.backend.shutdown)

@@ -23,6 +23,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from backend import Backend
 from backend.app_paths import get_user_data_dir, is_isolated
 from backend.log_setup import configure_logging
+from backend.ocr_bridge import OcrBridge
 from backend.update_bridge import UpdateBridge
 from window_placement import center_on_screen
 
@@ -88,6 +89,7 @@ def main():
     configure_logging(get_user_data_dir())
     backend = Backend()
     update_bridge = UpdateBridge()
+    ocr_bridge = OcrBridge()
     update_bridge.quitRequested.connect(app.quit)
     # Önce güncelleme iptal edilir; backend görevlerin bitmesini bekler.
     app.aboutToQuit.connect(update_bridge.shutdown)
@@ -95,6 +97,7 @@ def main():
     context = engine.rootContext()
     context.setContextProperty("backend", backend)
     context.setContextProperty("updateBridge", update_bridge)
+    context.setContextProperty("ocrBridge", ocr_bridge)
     # .env varsa giriş alanları önceden dolar, otomatik giriş yapılmaz
     context.setContextProperty("envUsername", os.environ.get("INSTAGRAM_USERNAME", ""))
     context.setContextProperty("envPassword", os.environ.get("INSTAGRAM_PASSWORD", ""))

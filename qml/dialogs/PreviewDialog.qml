@@ -154,7 +154,7 @@ Dialog {
             isAreaOcr = false
             ocrBusy = true
             ocrResult = ""
-            backend.recognizeTextInRegion(_newRequest(), img, 0.0, 0.0, 1.0, 1.0)
+            ocrBridge.recognizeTextInRegion(_newRequest(), img, 0.0, 0.0, 1.0, 1.0)
             return
         }
         var vid = viewer.bestVideoUrl()
@@ -163,7 +163,7 @@ Dialog {
             isAreaOcr = false
             ocrBusy = true
             ocrResult = ""
-            backend.recognizeTextInVideoFrame(_newRequest(), vid, viewer.currentVideoPositionMs / 1000.0)
+            ocrBridge.recognizeTextInVideoFrame(_newRequest(), vid, viewer.currentVideoPositionMs / 1000.0)
             return
         }
         ocrResult = "Taranacak bir görsel/video bulunamadı."
@@ -190,6 +190,10 @@ Dialog {
             root.downloadFailed = !ok
             root.downloadMessage = message
         }
+    }
+
+    Connections {
+        target: ocrBridge
         function onTextRecognized(requestId, text) {
             if (requestId !== root.ocrRequest) return
             root.ocrBusy = false
@@ -229,7 +233,7 @@ Dialog {
                 root.isAreaOcr = true
                 root.ocrBusy = true
                 root.ocrResult = ""
-                backend.recognizeTextInRegion(root._newRequest(), sourceUrl, nx, ny, nw, nh)
+                ocrBridge.recognizeTextInRegion(root._newRequest(), sourceUrl, nx, ny, nw, nh)
             }
 
             onInvalidRegionSelected: function() {
@@ -339,7 +343,7 @@ Dialog {
                         viewer.pauseActiveVideo()
                         root.frameCapturing = true
                         root.ocrResult = ""
-                        backend.captureVideoFrame(root._newRequest(), vid, viewer.currentVideoPositionMs / 1000.0)
+                        ocrBridge.captureVideoFrame(root._newRequest(), vid, viewer.currentVideoPositionMs / 1000.0)
                     }
                 }
             }

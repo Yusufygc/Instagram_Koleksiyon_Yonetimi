@@ -6,6 +6,7 @@ import unittest
 from qt_app import app  # noqa: F401 - Qt uygulamasini kurar
 from test_account_store import temp_settings
 from test_instagram_service import BIG_PK, BigIdClient, make_service
+from test_ocr_bridge import FakeOcrService
 from test_update_bridge import INFO, FakeService
 
 from PySide6.QtCore import QDeadlineTimer, QEventLoop, Qt, QTimer, QUrl
@@ -16,10 +17,12 @@ from backend.account_store import AccountStore
 from backend.errors import AppError
 from backend.download_service import media_files
 from backend.instagram_service import SessionExpired
+from backend.ocr_bridge import OcrBridge
 from backend.qml_bridge import Backend
 from backend.update_bridge import UpdateBridge
 
 MAIN_QML = os.path.join(os.path.dirname(__file__), "..", "qml", "main.qml")
+PHOTO = os.path.join(os.path.dirname(__file__), "..", "assets", "app_icon.png")
 
 
 class FakeInstagram:
@@ -159,7 +162,7 @@ class WindowTestCase(unittest.TestCase):
             self.account_store.add(name)
         self.downloads = FakeDownloads()
         self.backend = Backend(self.instagram, credentials or FakeCredentials(),
-                               object(), self.lists,
+                               self.lists,
                                download_service=self.downloads,
                                folder_store=FakeFolderStore(),
                                account_store=self.account_store)
@@ -167,11 +170,14 @@ class WindowTestCase(unittest.TestCase):
         self.updates = FakeService()
         self.update_bridge = UpdateBridge(self.updates)
         self.addCleanup(self.update_bridge.shutdown)
+        self.ocr = FakeOcrService()
+        self.ocr_bridge = OcrBridge(self.ocr)
         self.jobs = 0  # sonucu henüz arayüze ulaşmamış arka plan görevleri
-        for bridge in (self.backend, self.update_bridge):
+        for bridge in (self.backend, self.update_bridge, self.ocr_bridge):
             self._count_jobs(bridge)
         for name, value in (("backend", self.backend),
                             ("updateBridge", self.update_bridge),
+                            ("ocrBridge", self.ocr_bridge),
                             ("envUsername", env_username), ("envPassword", "p")):
             self.engine.rootContext().setContextProperty(name, value)
         self.engine.load(QUrl.fromLocalFile(os.path.abspath(MAIN_QML)))
@@ -565,6 +571,43 @@ class PageTests(WindowTestCase):
                     "  return last.y + last.height - previewDialog.contentItem.height })()",
                     media)
                 self.assertLessEqual(overflow, 0)
+
+    def scan_photo(self):
+        """Gerçek bir yerel görselle açılan önizlemede otomatik taramayı başlatır."""
+        media = self.open_media_page()
+        photo = QUrl.fromLocalFile(os.path.abspath(PHOTO)).toString()
+        self.js("previewDialog.showFor({ id: '7', username: 'a', mediaType: 1,"
+                f" preview: '{photo}', videoUrl: '', permalink: 'x', caption: '',"
+                " resources: [] })", media)
+        wait(300)
+        self.js("previewDialog.runAutoOcr()", media)
+        self.settle()
+        self.assertEqual(self.ocr.sources, [photo])
+        self.assertFalse(self.js("previewDialog.ocrBusy", media))
+        return media
+
+    def test_recognized_text_reaches_the_preview(self):
+        media = self.scan_photo()
+        self.assertEqual(self.js("previewDialog.ocrResult", media), "tanınan metin")
+
+    def test_ocr_error_reaches_the_preview(self):
+        self.ocr.error = AppError("olmadı")
+        with self.assertLogs("backend.workers", "WARNING"):
+            media = self.scan_photo()
+        self.assertEqual(self.js("previewDialog.ocrResult", media),
+                         "Metin tanınamadı: olmadı")
+
+    def test_captured_frame_opens_area_selection(self):
+        media = self.open_preview(1)
+        photo = QUrl.fromLocalFile(os.path.abspath(PHOTO)).toString()
+        self.js("previewDialog.ocrRequest = 7; previewDialog.frameCapturing = true",
+                media)
+        self.ocr_bridge.videoFrameCaptured.emit(7, photo)
+        wait(200)
+        self.assertFalse(self.js("previewDialog.frameCapturing", media))
+        viewer = "previewDialog.contentItem.children[0].children[0]"
+        self.assertTrue(self.js(viewer + ".selectionMode", media))
+        self.assertEqual(self.js(viewer + ".capturedFrameUrl", media), photo)
 
     def test_toolbar_button_checks_and_shows_the_offer(self):
         self.assertFalse(self.js("updateDialog.visible"))

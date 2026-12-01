@@ -3,7 +3,7 @@ import os
 import threading
 
 from instagrapi import exceptions as ig
-from PySide6.QtCore import QObject, QThreadPool, QUrl, Signal, Slot
+from PySide6.QtCore import QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from .account_store import AccountStore
@@ -13,9 +13,8 @@ from .download_folder_store import DownloadFolderStore
 from .download_service import TIMEOUT, DownloadService
 from .errors import friendly_message
 from .instagram_service import InstagramService, SessionExpired
-from .ocr_service import OcrService
 from .summaries import add_summary, download_summary, job_summary, removal_summary
-from .workers import Worker
+from .workers import JobBridge
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +29,7 @@ _COVER_DELAY = 0.5
 _NEEDS_PASSWORD = (SessionExpired, ig.LoginRequired, ig.BadPassword)
 _EXPIRED = "Oturumun süresi dolmuş. Şifreni girerek yeniden bağlan."
 
-class Backend(QObject):
+class Backend(JobBridge):
     """QML'e açılan ince arayüz katmanı: iş mantığını InstagramService ve
     CredentialsStore'a devreder, kendisi yalnızca Qt sinyal/slot ve arka
     plan iş parçacığı yönetiminden sorumludur (tek sorumluluk)."""
@@ -52,18 +51,11 @@ class Backend(QObject):
     removalStarted = Signal(str, str)  # başlık, ilerleme notu
     removalProgress = Signal(int, int)
     removalFinished = Signal(str, "QVariantMap")
-    # İlk argüman istek numarası: eski OCR sonucu yeni önizlemeye düşmesin.
-    textRecognized = Signal(int, str)
-    videoFrameCaptured = Signal(int, str)
-    ocrFailed = Signal(int, str)
     # Tek gönderi indirme: gönderi kimliği, başarı, mesaj.
     downloadFinished = Signal(str, bool, str)
-    # İç kullanım: arka plan sonucunu arayüz iş parçacığına taşır.
-    _delivered = Signal(object, object)
 
     def __init__(self, instagram_service: InstagramService = None,
                  credentials_store: CredentialsStore = None,
-                 ocr_service: OcrService = None,
                  list_store: CollectionListStore = None,
                  download_service: DownloadService = None,
                  folder_store: DownloadFolderStore = None,
@@ -71,7 +63,6 @@ class Backend(QObject):
         super().__init__()
         self._instagram = instagram_service or InstagramService()
         self._credentials = credentials_store or CredentialsStore()
-        self._ocr = ocr_service or OcrService()
         self._lists = list_store or CollectionListStore()
         self._downloader = download_service or DownloadService()
         self._folders = folder_store or DownloadFolderStore()
@@ -80,12 +71,10 @@ class Backend(QObject):
         self._accounts = account_store or AccountStore()
         self._username = ""  # başarılı girişten sonra
         self._generation = 0  # hesap değiştikçe artar
-        self._pool = QThreadPool.globalInstance()
         self._login_in_progress = False
         self._removal_cancel = None  # çıkarma sürerken threading.Event
         self._cover_stop = threading.Event()
         self._media_stop = threading.Event()
-        self._delivered.connect(self._on_delivered)
         self._adopt_previous_account()
 
     def _adopt_previous_account(self):
@@ -94,13 +83,6 @@ class Backend(QObject):
                      self._instagram.migrated_account()):
             if name:
                 self._accounts.add(name)
-
-    def _run(self, fn, on_finished, on_error):
-        self._pool.start(Worker(fn, on_finished, on_error, self._delivered))
-
-    @Slot(object, object)
-    def _on_delivered(self, callback, value):
-        callback(value)
 
     @Slot()
     def shutdown(self):
@@ -450,53 +432,3 @@ class Backend(QObject):
         if not QDesktopServices.openUrl(QUrl.fromLocalFile(folder)):
             return "İndirme klasörü açılamadı. İndirme klasörünü değiştir."
         return ""
-
-    # --- OCR ---
-
-    def _ocr_failed(self, request_id):
-        return lambda exc: self.ocrFailed.emit(request_id, friendly_message(exc))
-
-    @Slot(int, str, float, float, float, float)
-    def recognizeTextInRegion(self, request_id, image_url, x, y, w, h):
-        """x/y/w/h: kullanıcının seçtiği alan, görsel boyutuna göre 0-1
-        aralığında oran (tüm görsel için 0,0,1,1)."""
-        if not image_url:
-            self.ocrFailed.emit(request_id, "Metin tanınacak bir görsel yok.")
-            return
-
-        def do():
-            text = self._ocr.extract_text(image_url, x, y, w, h)
-            return text or "Seçilen alanda metin bulunamadı."
-
-        self._run(do, lambda text: self.textRecognized.emit(request_id, text),
-                  self._ocr_failed(request_id))
-
-    @Slot(int, str, float)
-    def recognizeTextInVideoFrame(self, request_id, video_url, position_seconds):
-        """video_url'deki o anki (duraklatılmış) karenin tamamından metin okur."""
-        if not video_url:
-            self.ocrFailed.emit(request_id, "Metin tanınacak bir video yok.")
-            return
-
-        def do():
-            text = self._ocr.extract_text_from_video(video_url, position_seconds)
-            return text or "Bu karede metin bulunamadı."
-
-        self._run(do, lambda text: self.textRecognized.emit(request_id, text),
-                  self._ocr_failed(request_id))
-
-    @Slot(int, str, float)
-    def captureVideoFrame(self, request_id, video_url, position_seconds):
-        """Videodan bir kare yakalayıp geçici bir dosyaya kaydeder; kullanıcı
-        bu dondurulmuş kare üzerinde bir bölge seçebilsin diye (videoFrameCaptured
-        sinyaliyle dosya yolu döner). OCR'ın kendisini tetiklemez."""
-        if not video_url:
-            self.ocrFailed.emit(request_id, "Kare yakalanacak bir video yok.")
-            return
-
-        def do():
-            path = self._ocr.capture_video_frame_to_file(video_url, position_seconds)
-            return QUrl.fromLocalFile(path).toString()
-
-        self._run(do, lambda url: self.videoFrameCaptured.emit(request_id, url),
-                  self._ocr_failed(request_id))
