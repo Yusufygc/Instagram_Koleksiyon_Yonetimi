@@ -40,7 +40,9 @@ Windows Akıllı Uygulama Denetimi (SAC) imzasız her çalıştırılabilir dosy
 
 **Doğrulanan (2026-11-30, tek geliştirici makinesi):** art arda iki derleme, farklı klasörde bir derleme ve kaynak kod değiştikten sonraki derleme aynı özeti verdi (`476184da…`).
 
-**Doğrulanmayan:** GitHub Actions derlemesinin aynı özeti vermesi. Bu makinede SAC **kapalı** olduğu için onaylanan exe'nin SAC açık bir makinede açılacağı da denenmedi. Onay kapısı yalnızca exe'nin değişmediğini garanti eder. Windows güvenlik ayarları değiştirilmez.
+**Doğrulanan (2026-12-01):** `v1.1.0` yayınında GitHub Actions derlemesi onaylı özeti verdi (`54adf8e8…`).
+
+**Doğrulanmayan:** Bu makinede SAC **kapalı** olduğu için onaylanan exe'nin SAC açık bir makinede açılacağı da denenmedi. Onay kapısı yalnızca exe'nin değişmediğini garanti eder. Windows güvenlik ayarları değiştirilmez.
 
 ### 2.1. Exe'yi bilerek değiştirmek
 
